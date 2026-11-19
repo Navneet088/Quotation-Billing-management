@@ -1,0 +1,11 @@
+# Never upload secrets or local data to Vercel.
+.env
+.env.*
+!.env.example
+backups/
+uploads/
+pgdata/
+node_modules/
+frontend/dist/
+frontend/dev-dist/
+*.log

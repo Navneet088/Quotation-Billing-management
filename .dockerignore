@@ -1,0 +1,10 @@
+# Keep build contexts small and secrets out of the image layers.
+node_modules
+**/node_modules
+frontend/dist
+backend/dist
+backend/uploads
+backups
+.git
+.env
+*.out

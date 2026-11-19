@@ -1,0 +1,130 @@
+import { Prisma, InvoiceStatus, PurchaseOrderStatus } from '@prisma/client';
+import { prisma } from '../config/prisma';
+import { refreshOverdueInvoices } from './invoice.service';
+
+const ACTIVE_INVOICE = { deletedAt: null, status: { notIn: ['DRAFT', 'CANCELLED'] as InvoiceStatus[] } };
+const ACTIVE_PO = { deletedAt: null, status: { not: 'CANCELLED' as PurchaseOrderStatus } };
+
+function startOfToday() {
+  const d = new Date();
+  d.setHours(0, 0, 0, 0);
+  return d;
+}
+
+function monthsAgo(n: number) {
+  const d = new Date();
+  d.setDate(1);
+  d.setHours(0, 0, 0, 0);
+  d.setMonth(d.getMonth() - n);
+  return d;
+}
+
+async function monthlyTotals(table: 'Invoice' | 'PurchaseOrder' | 'PaymentReceipt', since: Date) {
+  const amountColumn = table === 'PaymentReceipt' ? 'amount' : 'grandTotal';
+  const rows = await prisma.$queryRaw<{ month: string; total: string }[]>`
+    SELECT to_char(date_trunc('month', "date"), 'YYYY-MM') AS month, SUM(${Prisma.raw(`"${amountColumn}"`)})::text AS total
+    FROM ${Prisma.raw(`"${table}"`)}
+    WHERE "deletedAt" IS NULL AND "date" >= ${since}
+      ${table === 'Invoice' ? Prisma.raw(`AND status NOT IN ('DRAFT','CANCELLED')`) : table === 'PurchaseOrder' ? Prisma.raw(`AND status <> 'CANCELLED'`) : Prisma.raw(``)}
+    GROUP BY 1 ORDER BY 1`;
+  return rows;
+}
+
+export async function getDashboard() {
+  const today = startOfToday();
+  const twelveMonthsAgo = monthsAgo(11);
+  await refreshOverdueInvoices();
+
+  const [
+    quotationsToday,
+    invoicesToday,
+    pendingPaymentCount,
+    totalCustomers,
+    totalSuppliers,
+    totalProducts,
+    salesAgg,
+    poAgg,
+    outstandingAgg,
+    overdueAgg,
+    quotationsActive,
+    quotationsAccepted,
+    recentActivities,
+  ] = await prisma.$transaction([
+    prisma.quotation.count({ where: { deletedAt: null, date: { gte: today } } }),
+    prisma.invoice.count({ where: { deletedAt: null, date: { gte: today } } }),
+    prisma.invoice.count({ where: { ...ACTIVE_INVOICE, status: { in: ['UNPAID', 'PARTIALLY_PAID', 'OVERDUE'] } } }),
+    prisma.customer.count({ where: { deletedAt: null } }),
+    prisma.supplier.count({ where: { deletedAt: null } }),
+    prisma.product.count({ where: { deletedAt: null } }),
+    prisma.invoice.aggregate({ where: ACTIVE_INVOICE, _sum: { grandTotal: true }, _count: { _all: true } }),
+    prisma.purchaseOrder.aggregate({ where: ACTIVE_PO, _sum: { grandTotal: true }, _count: { _all: true } }),
+    prisma.invoice.aggregate({
+      where: { deletedAt: null, status: { in: ['UNPAID', 'PARTIALLY_PAID', 'OVERDUE'] } },
+      _sum: { balanceDue: true },
+    }),
+    prisma.invoice.count({ where: { ...ACTIVE_INVOICE, status: 'OVERDUE' } }),
+    prisma.quotation.count({ where: { deletedAt: null, status: { in: ['DRAFT', 'SENT'] } } }),
+    prisma.quotation.count({ where: { deletedAt: null, status: { in: ['ACCEPTED', 'CONVERTED'] } } }),
+    prisma.auditLog.findMany({ orderBy: { createdAt: 'desc' }, take: 12 }),
+  ]);
+
+  const [statusBreakdown, monthlySalesRows, purchasesMonthly, collectionsMonthly] = await Promise.all([
+    prisma.invoice.groupBy({
+      by: ['status'],
+      where: { deletedAt: null },
+      _count: { _all: true },
+      _sum: { grandTotal: true },
+      orderBy: { status: 'asc' },
+    }),
+    monthlyTotals('Invoice', twelveMonthsAgo),
+    monthlyTotals('PurchaseOrder', twelveMonthsAgo),
+    monthlyTotals('PaymentReceipt', twelveMonthsAgo),
+  ]);
+
+  const toSeries = (rows: { month: string; total: string }[]) => {
+    const map = new Map(rows.map((r) => [r.month, Number(r.total)]));
+    const out: { month: string; total: number }[] = [];
+    for (let i = 11; i >= 0; i--) {
+      const d = monthsAgo(i);
+      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+      out.push({ month: key, total: map.get(key) ?? 0 });
+    }
+    return out;
+  };
+
+  return {
+    cards: {
+      quotationsToday,
+      invoicesToday,
+      pendingPayments: pendingPaymentCount,
+      totalCustomers,
+      totalSuppliers,
+      totalProducts,
+      totalSales: salesAgg._sum.grandTotal ?? 0,
+      invoiceCount: salesAgg._count._all,
+      totalPurchaseOrders: poAgg._count._all,
+      totalPurchases: poAgg._sum.grandTotal ?? 0,
+      outstanding: outstandingAgg._sum.balanceDue ?? 0,
+      overdueInvoices: overdueAgg,
+      monthlyRevenue: Number(monthlySalesRows.filter((r) => r.month === currentMonthKey()).reduce((a, r) => a + Number(r.total), 0).toFixed(2)),
+      activeQuotations: quotationsActive,
+      acceptedQuotations: quotationsAccepted,
+      conversionRate:
+        quotationsActive + quotationsAccepted > 0
+          ? Number(((quotationsAccepted / (quotationsActive + quotationsAccepted)) * 100).toFixed(1))
+          : 0,
+    },
+    charts: {
+      monthlySales: toSeries(monthlySalesRows),
+      monthlyPurchases: toSeries(purchasesMonthly),
+      monthlyCollections: toSeries(collectionsMonthly),
+      invoiceStatus: statusBreakdown.map((s) => ({ status: s.status, count: s._count._all, total: Number(s._sum.grandTotal ?? 0) })),
+    },
+    recentActivities,
+  };
+}
+
+function currentMonthKey() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}

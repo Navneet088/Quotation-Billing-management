@@ -1,0 +1,25 @@
+# Dependencies
+node_modules/
+
+# Build output (regenerated on every build)
+dist/
+dev-dist/
+*.tsbuildinfo
+
+# Secrets and local config
+.env
+.env.*
+!.env.example
+.vercel/
+
+# Local data
+backups/
+uploads/
+pgdata/
+*.log
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

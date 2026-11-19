@@ -1,0 +1,55 @@
+# Supabase mode — database + file storage live in Supabase, so this stack has
+# no local PostgreSQL container. Start it with:
+#
+#   docker compose -f docker-compose.supabase.yml up -d --build
+#
+# The regular docker-compose.yml (with the bundled `db` service) is untouched;
+# use that one for a fully local/offline setup.
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    restart: unless-stopped
+    environment:
+      # Supabase → Settings → Database → Connection string → Session pooler.
+      # Keep ?sslmode=require. The direct db.<ref>.supabase.co host is IPv6-only.
+      DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL (Supabase session pooler) in .env}
+      PORT: 4000
+      NODE_ENV: production
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:8080}
+      # Auth (recommended whenever the app is reachable from another machine)
+      AUTH_ENABLED: ${AUTH_ENABLED:-true}
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-30d}
+      OWNER_EMAIL: ${OWNER_EMAIL:-}
+      OWNER_PASSWORD_HASH: ${OWNER_PASSWORD_HASH:-}
+      # Shared uploads: logos, signatures, product images and expense bills are
+      # written to this Supabase Storage bucket, so every laptop sees the same
+      # files. Leave both blank to fall back to the local `uploads` volume.
+      SUPABASE_URL: ${SUPABASE_URL:-}
+      SUPABASE_SECRET_KEY: ${SUPABASE_SECRET_KEY:-}
+      SUPABASE_SERVICE_ROLE_KEY: ${SUPABASE_SERVICE_ROLE_KEY:-}
+      SUPABASE_STORAGE_BUCKET: ${SUPABASE_STORAGE_BUCKET:-uploads}
+      # Local fallback directory (only used when Supabase Storage is not set).
+      UPLOAD_DIR: /app/uploads
+      MAX_UPLOAD_MB: 5
+      # Optional AI assistant (OpenAI-compatible). Also settable from Settings.
+      AI_API_KEY: ${AI_API_KEY:-}
+      AI_BASE_URL: ${AI_BASE_URL:-}
+      AI_MODEL: ${AI_MODEL:-}
+    volumes:
+      - uploads:/app/uploads
+
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "${APP_PORT:-8080}:80"
+
+volumes:
+  uploads:
