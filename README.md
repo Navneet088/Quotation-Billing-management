@@ -1,16 +1,68 @@
-# Quotation & Billing Management System
+<div align="center">
 
-React (Vite) + Express + PostgreSQL (Prisma). Single business-owner app covering quotations, invoices, proforma invoices, purchase orders, delivery notes, payment receipts, credit/debit notes, expenses, reports & analytics, global search, PDF generation, offline-capable PWA, and backup/restore.
+# 🧾 Quotation & Billing Management System
 
-## Status
+**A complete quotation, invoicing and accounting app for a single business owner.**
+Quotations · Invoices · Proformas · Purchase Orders · Delivery Notes · Receipts · Credit/Debit Notes · Expenses · Reports · PDF · Offline PWA
 
-All phases complete: masters (customers, suppliers, products), quotation builder, invoices & payments, PO/PI/DN, credit/debit notes & expenses, reports & global search, settings persistence, backup/restore, PWA shell, and an integration test suite.
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-Vercel-000000?style=for-the-badge&logo=vercel&logoColor=white)](https://quotation-management-lovat.vercel.app/)
 
-## Requirements
+![React](https://img.shields.io/badge/React-Vite-61DAFB?logo=react&logoColor=black)
+![Express](https://img.shields.io/badge/Express-API-000000?logo=express&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-14%2B-4169E1?logo=postgresql&logoColor=white)
+![Prisma](https://img.shields.io/badge/Prisma-ORM-2D3748?logo=prisma&logoColor=white)
+![Supabase](https://img.shields.io/badge/Supabase-Storage%20%26%20DB-3ECF8E?logo=supabase&logoColor=white)
+![PWA](https://img.shields.io/badge/PWA-Offline%20Ready-5A0FC8?logo=pwa&logoColor=white)
+![Status](https://img.shields.io/badge/Status-All%20phases%20complete-success)
 
-Node 20+, PostgreSQL 14+ (tested on 18).
+### 🔗 [**Open the live app → quotation-management-lovat.vercel.app**](https://quotation-management-lovat.vercel.app/)
 
-## Setup
+</div>
+
+---
+
+## 📑 Table of Contents
+
+- [Overview](#-overview)
+- [Tech Stack](#-tech-stack)
+- [Quick Start](#-quick-start)
+- [Feature Map](#-feature-map)
+- [AI Assistant (optional)](#-ai-assistant-optional)
+- [Deployment](#-deployment)
+  - [Frontend on Vercel](#-frontend-on-vercel)
+  - [Backend + Database](#-backend--database)
+  - [Docker](#-docker)
+  - [Using multiple devices](#-using-multiple-devices)
+- [Environment Variables](#-environment-variables)
+- [Verification Checklist](#-verification-checklist)
+- [Design Notes](#-design-notes)
+
+---
+
+## ✨ Overview
+
+A single-owner business app that covers the full sales-to-cash cycle: build a quotation, convert it to a proforma or invoice, record payments, issue credit/debit notes, track expenses, and see everything in live reports — with GST-aware calculations, A4 PDFs and an installable offline-capable PWA.
+
+**Status:** ✅ All phases complete — masters (customers, suppliers, products), quotation builder, invoices & payments, PO/PI/DN, credit/debit notes & expenses, reports & global search, settings persistence, backup/restore, PWA shell, and an integration test suite.
+
+---
+
+## 🧰 Tech Stack
+
+| Layer | Technology |
+|-------|------------|
+| Frontend | React + Vite, code-split lazy routes, Recharts, Workbox PWA |
+| Backend | Node.js 20+, Express, JWT auth (optional) |
+| Database | PostgreSQL 14+ (tested on 18) via Prisma |
+| Money | `Decimal(14,2)` in PostgreSQL + `decimal.js` — no floats |
+| Storage | Local disk or Supabase Storage (chosen by env) |
+| Hosting | **Vercel** (frontend) · Docker / any Node host (API) · Supabase (DB + files) |
+
+---
+
+## 🚀 Quick Start
+
+**Requirements:** Node 20+, PostgreSQL 14+
 
 ```bash
 cp .env.example backend/.env        # edit DATABASE_URL
@@ -22,78 +74,189 @@ npm run dev:frontend                # http://localhost:5173
 npm test                            # GST engine + money-flow integration tests
 ```
 
-## Feature map
+---
+
+## 🗺️ Feature Map
 
 | Module | Details |
-|---|---|
-| Dashboard | Live aggregation only — today's activity, totals, monthly sales/purchases/collections charts, invoice status mix, recent audit trail. |
-| Masters | Customers, suppliers, products & services (with categories), company profile with logo/signature upload. Soft-delete when history exists. Uploads go to local disk or a Supabase Storage bucket, chosen by env. |
-| Quotations | Builder with product snapshots, GST auto-split (CGST/SGST vs IGST from company vs party state), public share links, duplicate, convert to invoice/proforma. |
-| Invoices | Created from quotations/proformas or standalone; `balanceDue` always live-computed from receipts minus non-deleted credit notes. Status flow UNPAID → PARTIALLY_PAID → PAID, CANCELLED. |
-| Receipts | Allocates against open invoices (never more than the balance), leftover as unallocated advance; cancellation reverses allocations and recomputes invoices. |
-| PO / Proforma / Delivery notes | Full lifecycle with statuses, cloning (delivery note `?fromInvoiceId=`), conversion chains. |
-| Credit / debit notes | Linked credit notes validate against the invoice's live balance and reduce it; archiving a linked note writes a compensating ledger entry instead of deleting history. |
-| Expenses | Multipart form-data with bill attachments (image/PDF) served back on request. |
-| Reports | Sales & collections (KPIs, monthly quoted/invoiced/received, top customers, outstanding list), GST summary by month and by rate, expenses by category/month — all with date-range presets and custom range. |
-| AI summaries | A plain-language card above every report explains the numbers (growth vs last month, top customer, overdue money, GST split, top spend category) in **English or Hinglish**, with copy and regenerate actions. |
-| Payment reminders | Dashboard → *Needs attention* → **Draft reminders**: polite, editable WhatsApp/SMS drafts for overdue invoices. Per-invoice or all at once, one-click copy/WhatsApp. |
-| Global search | `/search?q=` across customers, suppliers, products, quotations, invoices, receipts, proformas, POs; also reachable via **Ctrl+K**. |
-| PDF | A4 PDFs for every document: logo, GST breakdown, amount in words, bank/UPI details, signature space, optional hide-pricing mode (quantity-only). |
-| Settings | Prefixes per document type, financial-year numbering on/off + FY start month, GST enable, decimals, invoice footer, backup reminders, optional AI key/base URL/model/language — persisted in PostgreSQL. |
-| Backup | `GET /api/backup/export` (full JSON snapshot) and `POST /api/backup/restore` (single-transaction replace; audit trail preserved). |
-| Reports export | Every report tab downloads as a formatted Excel workbook (`GET /api/reports/{sales,gst,expenses}/export`). |
-| Offline | Installable PWA: workbox service worker caches reads (masters + document lists, NetworkFirst), and mutations made offline are stored in an **IndexedDB sync queue** and replayed FIFO on reconnect — server-rejected entries are dropped, network failures keep their place. The sidebar shows the live queued count. |
-| Sharing | Quotations and invoices share via WhatsApp / Email / Telegram / copy-link — customers open a public token page (`/public/quotations/:token` can accept/reject; `/public/invoices/:token` is read-only with live payment status). Tokens are minted on first share; no login needed. |
-| Auth | Optional single-owner login: `/api/auth/login` issues a JWT verified on every API route (`AUTH_ENABLED=true`); frontend shows a login page, clears stale tokens on 401 and preserves the return path. Rate-limited. Docker compose enables it by default. |
+|--------|---------|
+| 📊 **Dashboard** | Live aggregation only — today's activity, totals, monthly sales/purchases/collections charts, invoice status mix, recent audit trail. |
+| 🗂️ **Masters** | Customers, suppliers, products & services (with categories), company profile with logo/signature upload. Soft-delete when history exists. |
+| 📝 **Quotations** | Builder with product snapshots, GST auto-split (CGST/SGST vs IGST from company vs party state), public share links, duplicate, convert to invoice/proforma. |
+| 🧾 **Invoices** | Created from quotations/proformas or standalone; `balanceDue` is always live-computed from receipts minus non-deleted credit notes. Status flow `UNPAID → PARTIALLY_PAID → PAID`, `CANCELLED`. |
+| 💰 **Receipts** | Allocates against open invoices (never more than the balance), leftover kept as unallocated advance; cancellation reverses allocations and recomputes invoices. |
+| 📦 **PO / Proforma / Delivery Notes** | Full lifecycle with statuses, cloning (`?fromInvoiceId=` for delivery notes), conversion chains. |
+| ↩️ **Credit / Debit Notes** | Linked credit notes validate against the invoice's live balance and reduce it; archiving a linked note writes a compensating ledger entry instead of deleting history. |
+| 💸 **Expenses** | Multipart form-data with bill attachments (image/PDF) served back on request. |
+| 📈 **Reports** | Sales & collections (KPIs, monthly quoted/invoiced/received, top customers, outstanding list), GST summary by month and rate, expenses by category/month — with date presets and custom range. |
+| 🤖 **AI Summaries** | Plain-language card above every report (growth vs last month, top customer, overdue money, GST split, top spend category) in English or Hinglish, with copy & regenerate. |
+| 🔔 **Payment Reminders** | Dashboard → Needs attention → Draft reminders: polite, editable WhatsApp/SMS drafts for overdue invoices, per-invoice or all at once. |
+| 🔍 **Global Search** | `/search?q=` across customers, suppliers, products, quotations, invoices, receipts, proformas, POs — also via **Ctrl + K**. |
+| 🖨️ **PDF** | A4 PDFs for every document: logo, GST breakdown, amount in words, bank/UPI details, signature space, optional hide-pricing (quantity-only) mode. |
+| ⚙️ **Settings** | Prefixes per document type, financial-year numbering + FY start month, GST toggle, decimals, invoice footer, backup reminders, optional AI config — persisted in PostgreSQL. |
+| 💾 **Backup** | `GET /api/backup/export` (full JSON snapshot) and `POST /api/backup/restore` (single-transaction replace; audit trail preserved). |
+| 📤 **Reports Export** | Every report tab downloads as a formatted Excel workbook (`GET /api/reports/{sales,gst,expenses}/export`). |
+| 📴 **Offline** | Installable PWA: Workbox caches reads (NetworkFirst); offline mutations go to an IndexedDB queue and replay FIFO on reconnect. Server-rejected entries are dropped, network failures keep their place. Sidebar shows the live queued count. |
+| 🔗 **Sharing** | Quotations & invoices share via WhatsApp / Email / Telegram / copy-link. Customers open a public token page — `/public/quotations/:token` (accept/reject) and `/public/invoices/:token` (read-only with live payment status). No login needed. |
+| 🔐 **Auth** | Optional single-owner login: `/api/auth/login` issues a JWT verified on every API route (`AUTH_ENABLED=true`). Login page, stale-token clearing on 401, return-path preserved. Rate-limited. |
 
-## AI assistant (optional)
+---
 
-Both AI features ship with **deterministic templates**, so they work offline and without any account. Adding a
-provider key only makes the wording more tailored:
+## 🤖 AI Assistant (optional)
 
-1. **Settings → AI assistant** → paste an API key, base URL and model, pick the default language, then **Save**.
-   The **Quick fill** buttons set base URL + model for OpenAI, Groq or Ollama in one click.
-2. **Test connection** verifies the key and shows the model + latency.
-3. **Groq** (fast + cheap): base URL `https://api.groq.com/openai/v1` (the `/openai` segment is required),
-   model `openai/gpt-oss-120b` or `openai/gpt-oss-20b`, key starts with `gsk_`. Free tier: 30 requests/min,
-   1,000 requests/day, 8K tokens/min. The app automatically uses JSON object mode and low reasoning effort
-   for Groq GPT-OSS models, so replies stay fast and parse cleanly.
-4. Any other OpenAI-compatible API works too: OpenAI (`https://api.openai.com/v1`, `gpt-4o-mini`), OpenRouter,
-   Together, or a local Ollama (`http://localhost:11434/v1` with model `llama3.1`).
-5. Env alternative (settings saved in the app win): `AI_API_KEY`, `AI_BASE_URL`, `AI_MODEL`.
+Both AI features ship with **deterministic templates**, so they work offline and without any account. Adding a provider key only makes the wording more tailored.
 
-Privacy: only invoice numbers, customer names, amounts, due dates and report aggregates are sent — never emails,
-addresses or phone numbers. The key is stored in PostgreSQL and never returned by the API (`aiKeySet: true/false` only).
+**Setup:** Settings → AI assistant → paste an API key, base URL and model, pick the default language, then **Save**. Quick-fill buttons set base URL + model for OpenAI, Groq or Ollama in one click. **Test connection** shows the model and latency.
 
-Endpoints: `GET /api/ai/status`, `POST /api/ai/reminders`, `GET /api/ai/report-summary`, `POST /api/ai/test`.
+| Provider | Base URL | Example model |
+|----------|----------|---------------|
+| **Groq** (fast + cheap) | `https://api.groq.com/openai/v1` | `openai/gpt-oss-120b`, `openai/gpt-oss-20b` |
+| OpenAI | `https://api.openai.com/v1` | `gpt-4o-mini` |
+| Ollama (local) | `http://localhost:11434/v1` | `llama3.1` |
+| OpenRouter / Together | any OpenAI-compatible URL | provider's model name |
 
-## Deployment & multiple devices
+> **Groq notes:** the `/openai` segment in the URL is required; keys start with `gsk_`. Free tier: 30 req/min, 1,000 req/day, 8K tokens/min. The app automatically uses JSON object mode and low reasoning effort for Groq GPT-OSS models.
 
-`DEPLOYMENT.md` has the full guide. Two Docker modes share the same code:
+**Env alternative** (settings saved in the app win): `AI_API_KEY`, `AI_BASE_URL`, `AI_MODEL`.
 
-- **Local** — `docker compose up -d --build` (bundled PostgreSQL + `uploads` volume).
-- **Supabase** — `docker compose -f docker-compose.supabase.yml up -d --build` (Supabase Postgres + Storage bucket).
+**🔒 Privacy:** only invoice numbers, customer names, amounts, due dates and report aggregates are sent — **never** emails, addresses or phone numbers. The key is stored in PostgreSQL and never returned by the API (`aiKeySet: true/false` only).
 
-Supabase mode is what makes a second laptop or phone work: the database and uploaded files (logo, signature, product images, expense bills) live in Supabase, while the app is served from the home PC. Tailscale `serve`/`funnel` gives a stable HTTPS URL without opening router ports. Open that URL from another device, or run the same stack there with the same `.env`.
+**Endpoints:** `GET /api/ai/status` · `POST /api/ai/reminders` · `GET /api/ai/report-summary` · `POST /api/ai/test`
 
-`GET /api/health` reports the active storage backend (`local-disk` or `supabase:<bucket>`), so you can confirm at a glance that shared uploads are on.
+---
 
-## Verification checklist
+## ☁️ Deployment
 
-1. `npm run typecheck --workspace backend` and `--workspace frontend` both pass.
-2. `GET /api/health` returns `{"status":"ok","database":"connected","storage":"local-disk"}` (or `storage":"supabase:uploads"` in Supabase mode).
-3. `npm test` passes the GST unit tests and the money-flow integration tests (numbering concurrency, quotation→invoice, partial payments, over-allocation guards) — these run against your real database and clean up after themselves.
-4. Dashboard numbers match the reports page KPIs, and each report tab's Export Excel button yields a valid `.xlsx`.
-5. To verify the offline queue: stop the backend, save a document (it reports "queued"), restart the backend, and it syncs automatically on the next reconnect/reload.
-6. To verify auth: enable it and run through login → dashboard → tampered-token → redirect (compose enables auth by default; see `DEPLOYMENT.md`).
+> 🌐 **Live frontend:** https://quotation-management-lovat.vercel.app/
 
-## Design notes
+The recommended production layout:
 
-- Money uses `Decimal(14,2)` in PostgreSQL and `decimal.js` in code; no floats.
-- The frontend is code-split: a small shell + vendor chunks load first and every page is a lazy route chunk; Recharts (the largest dependency) only loads on the dashboard/reports.
-- Every document stores customer/company snapshots and per-line product snapshots, so edits to masters never alter issued documents.
-- Document numbers come from `DocumentSequence` via an atomic upsert-increment inside the creating transaction (no duplicates, never reused). Format is `QT-00001`, or `QT/2026-27/00001` when financial-year numbering is on (Settings).
-- Reports and dashboard ranges are parsed as **local-time date-only strings**, so "13 Nov" includes the whole IST day rather than stopping at 5:30 AM.
-- Auth is optional (`AUTH_ENABLED`); with it off, anyone who can reach the API can read business data, and `/uploads` attachments are served unauthenticated — enable auth for any hosted deployment.
-- Uploads are written through `storage.service.ts`: local disk by default, or Supabase Storage when `SUPABASE_URL` + `SUPABASE_SECRET_KEY` (new `sb_secret_...` key) or `SUPABASE_SERVICE_ROLE_KEY` (legacy service_role JWT) are set. `/uploads/:key` proxies either backend behind the same auth, and PDFs read logo/signature bytes through the same service.
-- **Deployment:** see `DEPLOYMENT.md` for local Docker, Supabase (database + shared uploads), Tailscale access, nightly backups, and running the stack on a second laptop.
+```
+ Browser / PWA ──▶ Vercel (React + Vite frontend)
+                        │  HTTPS
+                        ▼
+                  Express API  (Docker / Render / Railway / VPS)
+                        │
+                        ▼
+        Supabase Postgres  +  Supabase Storage (logo, signature, bills)
+```
+
+### ▲ Frontend on Vercel
+
+1. Push the repo to GitHub and **Import Project** in [Vercel](https://vercel.com/new).
+2. Configure the project:
+
+   | Setting | Value |
+   |---------|-------|
+   | Framework Preset | Vite |
+   | Root Directory | `frontend` |
+   | Build Command | `npm run build` |
+   | Output Directory | `dist` |
+
+3. Add the environment variable that points the frontend at your deployed API (use the variable name your frontend reads, e.g.):
+
+   ```env
+   VITE_API_URL=https://your-api-host.example.com/api
+   ```
+
+4. Add a `frontend/vercel.json` so deep links (e.g. `/invoices/123`, `/public/quotations/:token`) don't 404 on refresh:
+
+   ```json
+   {
+     "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }]
+   }
+   ```
+
+   *(Optional)* To proxy API calls through Vercel instead of using `VITE_API_URL`, add a rewrite above the catch-all:
+
+   ```json
+   {
+     "rewrites": [
+       { "source": "/api/:path*", "destination": "https://your-api-host.example.com/api/:path*" },
+       { "source": "/uploads/:path*", "destination": "https://your-api-host.example.com/uploads/:path*" },
+       { "source": "/(.*)", "destination": "/index.html" }
+     ]
+   }
+   ```
+
+5. Click **Deploy**. Every push to `main` redeploys automatically; pull requests get preview URLs.
+
+> **PWA on Vercel:** the service worker and manifest are served from the Vercel domain over HTTPS, so the app is installable out of the box on desktop and mobile.
+
+### 🛠️ Backend + Database
+
+The Express API is a long-running Node server, so host it separately from Vercel (Docker on a VPS, Render, Railway, Fly.io, etc.).
+
+1. Create a Supabase project and copy the Postgres connection string.
+2. Create a Storage bucket (e.g. `uploads`).
+3. Set the backend env vars (see [Environment Variables](#-environment-variables)) — at minimum `DATABASE_URL`, `JWT_SECRET`, `AUTH_ENABLED=true`, Supabase keys, and your Vercel URL as the allowed CORS origin.
+4. Run migrations: `npx prisma migrate deploy`.
+5. Confirm `GET /api/health` returns `"database":"connected"` and `"storage":"supabase:<bucket>"`.
+
+### 🐳 Docker
+
+Two modes share the same code:
+
+```bash
+# Local — bundled PostgreSQL + uploads volume
+docker compose up -d --build
+
+# Supabase — Supabase Postgres + Storage bucket
+docker compose -f docker-compose.supabase.yml up -d --build
+```
+
+Compose enables auth (`AUTH_ENABLED=true`) by default. See `DEPLOYMENT.md` for nightly backups and the full guide.
+
+### 📱 Using multiple devices
+
+Use **Supabase mode**: the database and all uploaded files (logo, signature, product images, expense bills) live in Supabase, so any device can open the same Vercel URL and see the same data. Install the PWA on your phone or second laptop from the browser's *Install app* option.
+
+---
+
+## 🔧 Environment Variables
+
+| Variable | Where | Purpose |
+|----------|-------|---------|
+| `DATABASE_URL` | backend | PostgreSQL connection string |
+| `AUTH_ENABLED` | backend | `true` to require login on every API route |
+| `JWT_SECRET` | backend | Secret used to sign login tokens |
+| `CORS_ORIGIN` | backend | Your Vercel URL, e.g. `https://quotation-management-lovat.vercel.app` |
+| `SUPABASE_URL` | backend | Enables Supabase Storage |
+| `SUPABASE_SECRET_KEY` | backend | New `sb_secret_...` key *(or use `SUPABASE_SERVICE_ROLE_KEY` — legacy JWT)* |
+| `AI_API_KEY` / `AI_BASE_URL` / `AI_MODEL` | backend | Optional AI provider (in-app settings win) |
+| `VITE_API_URL` | frontend (Vercel) | Base URL of the deployed API |
+
+> Variable names for CORS/JWT may differ slightly in your `.env.example` — treat that file as the source of truth.
+
+---
+
+## ✅ Verification Checklist
+
+- [ ] `npm run typecheck --workspace backend` and `--workspace frontend` both pass.
+- [ ] `GET /api/health` returns `{"status":"ok","database":"connected","storage":"local-disk"}` (or `"storage":"supabase:uploads"` in Supabase mode).
+- [ ] `npm test` passes the GST unit tests and money-flow integration tests (numbering concurrency, quotation→invoice, partial payments, over-allocation guards). They run against your real database and clean up after themselves.
+- [ ] Dashboard numbers match the Reports page KPIs, and each report tab's **Export Excel** button yields a valid `.xlsx`.
+- [ ] **Offline queue:** stop the backend, save a document (it reports "queued"), restart the backend — it syncs automatically on the next reconnect/reload.
+- [ ] **Auth:** enable it and run login → dashboard → tampered-token → redirect.
+- [ ] **Vercel:** refresh on a deep link (e.g. `/invoices`) loads correctly and API calls succeed with no CORS errors.
+
+---
+
+## 🧠 Design Notes
+
+- **Money:** `Decimal(14,2)` in PostgreSQL and `decimal.js` in code — no floats.
+- **Code-splitting:** a small shell + vendor chunks load first; every page is a lazy route chunk. Recharts (the largest dependency) only loads on the dashboard/reports.
+- **Snapshots:** every document stores customer/company snapshots and per-line product snapshots, so edits to masters never alter issued documents.
+- **Numbering:** document numbers come from `DocumentSequence` via an atomic upsert-increment inside the creating transaction — no duplicates, never reused. Format is `QT-00001`, or `QT/2026-27/00001` when financial-year numbering is on.
+- **Dates:** report and dashboard ranges are parsed as local-time date-only strings, so "13 Nov" includes the whole IST day rather than stopping at 5:30 AM.
+- **Auth:** optional (`AUTH_ENABLED`). With it **off**, anyone who can reach the API can read business data, and `/uploads` attachments are served unauthenticated — **always enable auth for any hosted deployment**, including the Vercel setup.
+- **Storage:** uploads go through `storage.service.ts` — local disk by default, or Supabase Storage when `SUPABASE_URL` + `SUPABASE_SECRET_KEY` (or `SUPABASE_SERVICE_ROLE_KEY`) are set. `/uploads/:key` proxies either backend behind the same auth, and PDFs read logo/signature bytes through the same service.
+- **Deployment:** see `DEPLOYMENT.md` for Docker, Supabase (database + shared uploads), Vercel and nightly backups.
+
+---
+
+<div align="center">
+
+**[🌐 Live App](https://quotation-management-lovat.vercel.app/)** · Built with React, Express, Prisma & PostgreSQL
+
+</div>
