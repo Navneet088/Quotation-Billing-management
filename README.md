@@ -4,7 +4,7 @@ React (Vite) + Express + PostgreSQL (Prisma). Single business-owner app covering
 
 ## Status
 
-All phases complete: masters (customers, suppliers, products), quotation builder, invoices & payments, PO/PI/DN, credit/debit notes & expenses, reports & global search, settings persistence, backup/restore, PWA shell, and an integration test suite. See `REFERENCE_ANALYSIS.md` for the prior-art review (no code was copied from the reference repositories — one is AGPL, the other unlicensed).
+All phases complete: masters (customers, suppliers, products), quotation builder, invoices & payments, PO/PI/DN, credit/debit notes & expenses, reports & global search, settings persistence, backup/restore, PWA shell, and an integration test suite.
 
 ## Requirements
 
