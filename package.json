@@ -3,12 +3,10 @@
   "private": true,
   "version": "1.0.0",
   "workspaces": ["frontend", "backend"],
-  "engines": { "node": ">=20" },
   "scripts": {
     "dev:backend": "npm run dev --workspace backend",
     "dev:frontend": "npm run dev --workspace frontend",
     "build": "npm run build --workspace backend && npm run build --workspace frontend",
-    "vercel-build": "npx prisma generate --schema backend/prisma/schema.prisma && npm run build --workspace frontend",
     "test": "npm run test --workspace backend && npm run test --workspace frontend",
     "prisma:generate": "npm run prisma:generate --workspace backend",
     "prisma:migrate": "npm run prisma:migrate --workspace backend"

@@ -28,7 +28,6 @@
     "multer": "^1.4.5-lts.1",
     "nodemailer": "^6.9.15",
     "pdfkit": "^0.15.0",
-    "qrcode": "^1.5.4",
     "zod": "^3.23.8"
   },
   "devDependencies": {

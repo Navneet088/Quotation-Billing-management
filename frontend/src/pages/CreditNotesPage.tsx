@@ -1,176 +1,305 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
-import {
-  FileMinus, Plus, Search, ChevronLeft, ChevronRight, Download, Trash2, Pencil, X,
-} from 'lucide-react';
-import { api, ApiError, ApiList } from '@/services/api';
-import { Button, buttonVariants } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { EmptyState } from '@/components/ui/card';
-import { PageHeader } from '@/components/ui/common';
-import { ConfirmDialog } from '@/components/ui/confirm-dialog';
-import { Table, THead, TBody, TR, TH, TD, TableSkeleton } from '@/components/ui/table';
-import { formatMoney, formatNumber, formatDate } from '@/lib/utils';
-import { num, type CreditNote } from '@/types/documents';
-import { toast } from '@/store/toasts';
+import React, { useState } from "react";
+
+type Item = {
+  name: string;
+  hsn: string;
+  unit: string;
+  qty: number;
+  rate: number;
+  gst: number;
+};
+
+type CreditNote = {
+  id: number;
+  number: string;
+  customer: string;
+  invoice: string;
+  date: string;
+  reason: string;
+  items: Item[];
+  total: number;
+};
+
+const initialNotes: CreditNote[] = [
+  {
+    id: 1,
+    number: "CN-00003",
+    customer: "Delhi Enterprises Pvt Ltd",
+    invoice: "INV-00001",
+    date: "13 Nov 2026",
+    reason: "",
+    items: [{ name: "Product", hsn: "", unit: "NOS", qty: 1, rate: 1000, gst: 18 }],
+    total: 1180,
+  },
+  {
+    id: 2,
+    number: "CN-00002",
+    customer: "Delhi Enterprises Pvt Ltd",
+    invoice: "—",
+    date: "13 Nov 2026",
+    reason: "Price adjustment",
+    items: [{ name: "Product", hsn: "", unit: "NOS", qty: 1, rate: 500, gst: 18 }],
+    total: 590,
+  },
+];
 
 export default function CreditNotesPage() {
-  const qc = useQueryClient();
-  const [params, setParams] = useSearchParams();
-  const [search, setSearch] = useState(params.get('q') ?? '');
-  const page = Number(params.get('page') ?? '1');
-  const [deleting, setDeleting] = useState<CreditNote | null>(null);
+  const [notes, setNotes] = useState<CreditNote[]>(initialNotes);
+  const [search, setSearch] = useState("");
+  const [showForm, setShowForm] = useState(false);
+  const [editId, setEditId] = useState<number | null>(null);
 
-  const setParam = (key: string, value: string) =>
-    setParams((p) => {
-      if (value) p.set(key, value);
-      else p.delete(key);
-      p.delete('page');
-      return p;
-    });
+  const [customer, setCustomer] = useState("");
+  const [invoice, setInvoice] = useState("");
+  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
+  const [reason, setReason] = useState("");
+  const [items, setItems] = useState<Item[]>([
+    { name: "", hsn: "", unit: "NOS", qty: 1, rate: 0, gst: 18 },
+  ]);
 
-  const query = new URLSearchParams({ page: String(page), limit: '10', sort: 'date', order: 'desc', ...(search ? { q: search } : {}) });
-  const { data, isLoading } = useQuery({
-    queryKey: ['credit-notes', query.toString()],
-    queryFn: () => api.get<ApiList<CreditNote>>(`/credit-notes?${query.toString()}`),
-  });
+  const total = items.reduce((sum, item) => {
+    const taxable = item.qty * item.rate;
+    return sum + taxable + taxable * item.gst / 100;
+  }, 0);
 
-  const invalidate = () => {
-    qc.invalidateQueries({ queryKey: ['credit-notes'] });
-    qc.invalidateQueries({ queryKey: ['invoices'] });
-    qc.invalidateQueries({ queryKey: ['dashboard'] });
+  const taxable = items.reduce((sum, item) => sum + item.qty * item.rate, 0);
+  const gstAmount = total - taxable;
+
+  const inputStyle: React.CSSProperties = {
+    padding: 10,
+    border: "1px solid #cbd5e1",
+    borderRadius: 6,
+    width: "100%",
+    boxSizing: "border-box",
   };
 
-  const remove = useMutation({
-    mutationFn: (id: string) => api.del<{ archived?: boolean }>(`/credit-notes/${id}`),
-    onSuccess: (r) => {
-      toast.success(r.archived ? 'Credit note archived — the ledger was reversed' : 'Credit note deleted');
-      setDeleting(null);
-      invalidate();
-    },
-    onError: (e) => {
-      toast.error('Delete failed', (e as ApiError).message);
-      setDeleting(null);
-    },
-  });
+  const updateItem = (index: number, key: keyof Item, value: string) => {
+    setItems(old => old.map((item, i) =>
+      i === index
+        ? { ...item, [key]: ["qty", "rate", "gst"].includes(key) ? Number(value) : value }
+        : item
+    ));
+  };
+
+  const openNew = () => {
+    setEditId(null);
+    setCustomer("");
+    setInvoice("");
+    setDate(new Date().toISOString().slice(0, 10));
+    setReason("");
+    setItems([{ name: "", hsn: "", unit: "NOS", qty: 1, rate: 0, gst: 18 }]);
+    setShowForm(true);
+  };
+
+  const saveNote = () => {
+    if (!customer) {
+      alert("Please select customer");
+      return;
+    }
+
+    if (!items.some(item => item.name.trim())) {
+      alert("Please enter at least one item name");
+      return;
+    }
+
+    const note: CreditNote = {
+      id: editId ?? Date.now(),
+      number: editId
+        ? notes.find(n => n.id === editId)!.number
+        : `CN-${String(notes.length + 1).padStart(5, "0")}`,
+      customer,
+      invoice: invoice || "—",
+      date: new Date(date + "T00:00:00").toLocaleDateString("en-GB", {
+        day: "2-digit", month: "short", year: "numeric",
+      }),
+      reason,
+      items,
+      total,
+    };
+
+    if (editId) {
+      setNotes(notes.map(n => n.id === editId ? note : n));
+    } else {
+      setNotes([note, ...notes]);
+    }
+
+    setShowForm(false);
+  };
+
+  const editNote = (note: CreditNote) => {
+    setEditId(note.id);
+    setCustomer(note.customer);
+    setInvoice(note.invoice === "—" ? "" : note.invoice);
+    setReason(note.reason);
+    setItems(note.items);
+    setDate(new Date(note.date).toISOString().slice(0, 10));
+    setShowForm(true);
+  };
+
+  const deleteNote = (id: number) => {
+    if (window.confirm("Delete this credit note?")) {
+      setNotes(notes.filter(n => n.id !== id));
+    }
+  };
+
+  const filtered = notes.filter(n =>
+    `${n.number} ${n.customer}`.toLowerCase().includes(search.toLowerCase())
+  );
 
   return (
-    <div>
-      <PageHeader
-        title="Credit Notes"
-        description="Money returned or credited back to a customer — linked notes reduce the invoice's balance due automatically."
-        actions={
-          <Link to="/credit-notes/new">
-            <Button><Plus size={15} /> New credit note</Button>
-          </Link>
-        }
-      />
+    <div style={{ padding: 28, background: "#f8fafc", minHeight: "100vh", color: "#172033" }}>
+      {!showForm ? (
+        <>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12 }}>
+            <div>
+              <h2 style={{ margin: 0 }}>Credit Notes</h2>
+              <p style={{ color: "#64748b" }}>
+                Money returned or credited back to a customer — linked notes reduce the invoice's balance due automatically.
+              </p>
+            </div>
+            <button onClick={openNew} style={{ background: "#2563eb", color: "white", border: 0, borderRadius: 7, padding: "12px 18px", cursor: "pointer" }}>
+              + New credit note
+            </button>
+          </div>
 
-      <div className="mb-3 flex items-center gap-2">
-        <div className="relative max-w-xs flex-1">
-          <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
-          <Input
-            className="pl-8"
-            placeholder="Search number or customer…"
+          <input
+            placeholder="⌕  Search number or customer..."
             value={search}
-            onChange={(e) => {
-              setSearch(e.target.value);
-              setParam('q', e.target.value);
-            }}
+            onChange={e => setSearch(e.target.value)}
+            style={{ ...inputStyle, maxWidth: 345, marginBottom: 14 }}
           />
-        </div>
-      </div>
 
-      <div className="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-800">
-        {isLoading ? (
-          <TableSkeleton rows={6} cols={5} />
-        ) : !data || data.items.length === 0 ? (
-          <EmptyState
-            icon={FileMinus}
-            title={search ? 'No credit notes match your filters' : 'No credit notes yet'}
-            description={search ? 'Try changing the search term.' : 'Issue a credit note when you refund a customer or reverse part of an invoice.'}
-            action={!search && (
-              <Link to="/credit-notes/new"><Button><Plus size={15} /> New credit note</Button></Link>
-            )}
-          />
-        ) : (
-          <Table>
-            <THead>
-              <TR>
-                <TH>Number</TH>
-                <TH>Customer</TH>
-                <TH>Invoice Ref</TH>
-                <TH>Date</TH>
-                <TH className="text-right">Total</TH>
-                <TH className="text-right">Actions</TH>
-              </TR>
-            </THead>
-            <TBody>
-              {data.items.map((cn) => (
-                <TR key={cn.id}>
-                  <TD>
-                    <Link to={`/credit-notes/${cn.id}`} className="font-medium text-blue-700 hover:underline dark:text-blue-400">{cn.number}</Link>
-                    <div className="text-[11px] text-slate-400">{formatDate(cn.date)}</div>
-                  </TD>
-                  <TD className="text-sm">{cn.customer?.name ?? (cn.customerSnapshot as { name?: string })?.name ?? '—'}</TD>
-                  <TD className="text-xs text-slate-500">
-                    {cn.invoice?.number ? (
-                      <Link to={`/invoices/${cn.invoiceId}`} className="hover:underline">{cn.invoice.number}</Link>
-                    ) : '—'}
-                  </TD>
-                  <TD className="text-xs text-slate-500">{cn.reason ?? '—'}</TD>
-                  <TD className="text-right font-medium">{formatMoney(num(cn.grandTotal))}</TD>
-                  <TD className="text-right">
-                    <div className="flex items-center justify-end gap-1">
-                      <a href={api.downloadUrl(`/credit-notes/${cn.id}/pdf`)} target="_blank" rel="noreferrer"
-                        className={buttonVariants({ variant: 'ghost', size: 'icon' })} aria-label={`Download ${cn.number} PDF`}>
-                        <Download size={14} />
-                      </a>
-                      <Link to={`/credit-notes/${cn.id}/edit`} className={buttonVariants({ variant: 'ghost', size: 'icon' })} aria-label={`Edit ${cn.number}`}>
-                        <Pencil size={14} />
-                      </Link>
-                      <Button size="icon" variant="ghost" aria-label={`Delete ${cn.number}`} onClick={() => setDeleting(cn)}>
-                        <X size={14} />
-                      </Button>
-                    </div>
-                  </TD>
-                </TR>
-              ))}
-            </TBody>
-          </Table>
-        )}
-        {data && data.total > 0 && (
-          <div className="flex items-center justify-between border-t border-slate-100 px-4 py-2 text-xs text-slate-500 dark:border-slate-700">
-            <span>{formatNumber(data.total, 0)} credit notes · page {data.page} of {data.pages}</span>
-            <div className="flex gap-1">
-              <Button size="icon" variant="outline" disabled={page <= 1}
-                onClick={() => setParams((p) => { p.set('page', String(page - 1)); return p; })}>
-                <ChevronLeft size={14} />
-              </Button>
-              <Button size="icon" variant="outline" disabled={page >= (data.pages ?? 1)}
-                onClick={() => setParams((p) => { p.set('page', String(page + 1)); return p; })}>
-                <ChevronRight size={14} />
-              </Button>
+          <div style={{ background: "white", border: "1px solid #e2e8f0", borderRadius: 10, overflowX: "auto" }}>
+            <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 750 }}>
+              <thead>
+                <tr style={{ color: "#64748b", textAlign: "left", fontSize: 13 }}>
+                  {["NUMBER", "CUSTOMER", "INVOICE REF", "DATE", "TOTAL", "ACTIONS"].map(h =>
+                    <th key={h} style={{ padding: 15, borderBottom: "1px solid #e2e8f0" }}>{h}</th>
+                  )}
+                </tr>
+              </thead>
+              <tbody>
+                {filtered.map(n => (
+                  <tr key={n.id}>
+                    <td style={{ padding: 15, borderBottom: "1px solid #e2e8f0" }}>
+                      <b style={{ color: "#2563eb" }}>{n.number}</b><br />
+                      <small style={{ color: "#94a3b8" }}>{n.date}</small>
+                    </td>
+                    <td style={{ padding: 15, borderBottom: "1px solid #e2e8f0" }}>{n.customer}</td>
+                    <td style={{ padding: 15, borderBottom: "1px solid #e2e8f0" }}>{n.invoice}</td>
+                    <td style={{ padding: 15, borderBottom: "1px solid #e2e8f0" }}>{n.reason || "—"}</td>
+                    <td style={{ padding: 15, borderBottom: "1px solid #e2e8f0", fontWeight: "bold" }}>
+                      ₹{n.total.toLocaleString("en-IN", { minimumFractionDigits: 2 })}
+                    </td>
+                    <td style={{ padding: 15, borderBottom: "1px solid #e2e8f0", whiteSpace: "nowrap" }}>
+                      <button title="Edit" onClick={() => editNote(n)} style={{ border: 0, background: "none", cursor: "pointer" }}>✎</button>
+                      <button title="Download" onClick={() => window.print()} style={{ border: 0, background: "none", cursor: "pointer" }}>⇩</button>
+                      <button title="Delete" onClick={() => deleteNote(n.id)} style={{ border: 0, background: "none", color: "red", cursor: "pointer" }}>✕</button>
+                    </td>
+                  </tr>
+                ))}
+                {filtered.length === 0 && <tr><td colSpan={6} style={{ padding: 25, textAlign: "center" }}>No credit notes found</td></tr>}
+              </tbody>
+            </table>
+            <p style={{ padding: "0 15px", color: "#64748b", fontSize: 13 }}>
+              {filtered.length} credit notes · page 1 of 1
+            </p>
+          </div>
+        </>
+      ) : (
+        <>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
+            <div>
+              <h2>{editId ? "Edit Credit Note" : "New Credit Note"}</h2>
+              <p style={{ color: "#64748b" }}>Crediting against an invoice automatically reduces its balance due.</p>
+            </div>
+            <div style={{ display: "flex", gap: 8 }}>
+              <button onClick={() => setShowForm(false)} style={{ padding: 11, background: "white", border: "1px solid #cbd5e1", borderRadius: 6 }}>← Back</button>
+              <button onClick={saveNote} style={{ padding: 11, background: "#2563eb", color: "white", border: 0, borderRadius: 6 }}>▣ Save credit note</button>
             </div>
           </div>
-        )}
-      </div>
 
-      <ConfirmDialog
-        open={!!deleting}
-        title={`Delete ${deleting?.number}?`}
-        message={
-          deleting?.invoiceId
-            ? 'This credit note is linked to an invoice. It will be archived and its effect on the invoice balance reversed through the ledger.'
-            : 'Standalone credit notes are removed permanently.'
-        }
-        confirmLabel="Delete"
-        destructive
-        loading={remove.isPending}
-        onConfirm={() => deleting && remove.mutate(deleting.id)}
-        onCancel={() => setDeleting(null)}
-      />
+          <div style={{ background: "white", padding: 18, border: "1px solid #e2e8f0", borderRadius: 9, marginTop: 15 }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(200px,1fr))", gap: 14 }}>
+              <div>
+                <label>Customer *</label>
+                <select value={customer} onChange={e => setCustomer(e.target.value)} style={inputStyle}>
+                  <option value="">— Select customer —</option>
+                  <option>Delhi Enterprises Pvt Ltd</option>
+                  <option>Rajesh Kumar</option>
+                  <option>ABC Traders</option>
+                </select>
+              </div>
+              <div>
+                <label>Against invoice</label>
+                <select value={invoice} onChange={e => setInvoice(e.target.value)} style={inputStyle}>
+                  <option value="">— Standalone (no invoice) —</option>
+                  <option>INV-00001</option>
+                  <option>INV-00002</option>
+                </select>
+              </div>
+              <div>
+                <label>Credit Note Date *</label>
+                <input type="date" value={date} onChange={e => setDate(e.target.value)} style={inputStyle} />
+              </div>
+            </div>
+            <div style={{ marginTop: 15 }}>
+              <label>Reason</label>
+              <input value={reason} onChange={e => setReason(e.target.value)} placeholder="Why is this credit being issued?" style={inputStyle} />
+            </div>
+          </div>
+
+          <div style={{ background: "white", border: "1px solid #e2e8f0", borderRadius: 9, marginTop: 17, overflowX: "auto" }}>
+            <div style={{ padding: 17, display: "flex", justifyContent: "space-between" }}>
+              <b>Items being credited</b>
+              <button onClick={() => setItems([...items, { name: "", hsn: "", unit: "NOS", qty: 1, rate: 0, gst: 18 }])} style={{ padding: 9, border: "1px solid #cbd5e1", background: "white", borderRadius: 6 }}>+ Add item</button>
+            </div>
+            <table style={{ width: "100%", minWidth: 850, borderCollapse: "collapse" }}>
+              <thead>
+                <tr style={{ color: "#64748b", fontSize: 12, textAlign: "left" }}>
+                  {["#", "ITEM NAME *", "HSN/SAC", "UNIT", "QTY *", "RATE *", "GST %", "LINE TOTAL", ""].map(h =>
+                    <th key={h} style={{ padding: 12, borderTop: "1px solid #e2e8f0" }}>{h}</th>
+                  )}
+                </tr>
+              </thead>
+              <tbody>
+                {items.map((item, i) => (
+                  <tr key={i}>
+                    <td style={{ padding: 10 }}>{i + 1}</td>
+                    {(["name", "hsn"] as const).map(key => (
+                      <td key={key} style={{ padding: 7 }}>
+                        <input value={item[key]} placeholder={key === "name" ? "Item name" : "HSN/SAC"} onChange={e => updateItem(i, key, e.target.value)} style={inputStyle} />
+                      </td>
+                    ))}
+                    <td style={{ padding: 7 }}>
+                      <select value={item.unit} onChange={e => updateItem(i, "unit", e.target.value)} style={inputStyle}>
+                        <option>NOS</option><option>PCS</option><option>KG</option><option>LTR</option>
+                      </select>
+                    </td>
+                    {(["qty", "rate", "gst"] as const).map(key => (
+                      <td key={key} style={{ padding: 7 }}>
+                        <input type="number" min="0" value={item[key]} onChange={e => updateItem(i, key, e.target.value)} style={{ ...inputStyle, width: 85 }} />
+                      </td>
+                    ))}
+                    <td style={{ padding: 10, whiteSpace: "nowrap" }}>
+                      ₹{(item.qty * item.rate * (1 + item.gst / 100)).toFixed(2)}
+                    </td>
+                    <td><button onClick={() => setItems(items.filter((_, index) => index !== i))} style={{ border: 0, color: "red", background: "none" }}>♜</button></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          <div style={{ background: "white", padding: 18, border: "1px solid #e2e8f0", borderRadius: 9, marginTop: 17, display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 20 }}>
+            <div style={{ color: "#64748b", lineHeight: 2 }}>
+              Taxable: ₹{taxable.toFixed(2)}<br />
+              GST: ₹{gstAmount.toFixed(2)}
+            </div>
+            <h3>Credit Total: <span style={{ color: "red" }}>₹{total.toFixed(2)}</span></h3>
+          </div>
+        </>
+      )}
     </div>
   );
 }

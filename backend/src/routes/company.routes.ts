@@ -1,87 +1,76 @@
+import fs from 'fs';
+import path from 'path';
 import { Router } from 'express';
-import { z } from 'zod';
-import { asyncHandler } from '../utils/http';
+import { asyncHandler, conflict, HttpError, badRequest } from '../utils/http';
 import { validateBody } from '../middleware/validate';
-import {
-  optionalEmail,
-  optionalGstin,
-  optionalIfsc,
-  optionalMobile,
-  optionalPan,
-  optionalPincode,
-  optionalStateCode,
-  optionalText,
-  optionalUpiId,
-} from '../utils/validators';
-import { getProfile, updateProfile } from '../services/company.service';
-import { storeUpload } from '../services/storage.service';
-import { imageUpload } from '../config/upload';
-import { recordAudit } from '../services/audit.service';
-import { HttpError } from '../utils/http';
+import { hasImageSignature, imageUploader } from '../middleware/upload';
+import { companySchema, settingsSchema } from '../validators/company.validator';
+import * as svc from '../services/company.service';
+import { audit } from '../services/audit.service';
 
-const router = Router();
+export const companyRouter = Router();
+export const settingsRouter = Router();
 
-const companySchema = z.object({
-  name: z.string().trim().min(1, 'Company name is required'),
-  gstin: optionalGstin,
-  pan: optionalPan,
-  address: optionalText,
-  state: optionalText,
-  city: optionalText,
-  pincode: optionalPincode,
-  stateCode: optionalStateCode,
-  mobile: optionalMobile,
-  email: optionalEmail,
-  website: optionalText,
-  bankName: optionalText,
-  accountHolder: optionalText,
-  accountNumber: optionalText,
-  ifsc: optionalIfsc,
-  upiId: optionalUpiId,
-  termsConditions: optionalText,
-});
+const upload = imageUploader('company');
 
-router.get(
-  '/',
-  asyncHandler(async (_req, res) => {
-    res.json(await getProfile());
-  }),
-);
+companyRouter.get('/', asyncHandler(async (_req, res) => res.json(await svc.getCompany())));
 
-router.put(
+companyRouter.put(
   '/',
   validateBody(companySchema),
   asyncHandler(async (req, res) => {
-    const profile = await updateProfile(req.body);
-    recordAudit({ action: 'UPDATE', entity: 'CompanyProfile', entityId: profile.id, summary: `Updated company profile ${profile.name}`, req });
-    res.json(profile);
+    const saved = await svc.saveCompany(req.body);
+    await audit({ action: 'UPDATE', entity: 'CompanyProfile', entityId: saved.id, summary: `Company profile saved (${saved.name})`, req });
+    res.json(saved);
   }),
 );
 
-router.post(
-  '/logo',
-  imageUpload.single('logo'),
+function parseKind(kind: string): svc.ImageKind {
+  if (kind === 'logo') return 'logoPath';
+  if (kind === 'signature') return 'signaturePath';
+  throw badRequest('Image kind must be "logo" or "signature"');
+}
+
+companyRouter.post(
+  '/image/:kind',
+  (req, _res, next) => {
+    try { parseKind(req.params.kind); next(); } catch (e) { next(e); }
+  },
+  upload.single('file'),
   asyncHandler(async (req, res) => {
-    if (req.file && req.file.size === 0) throw new HttpError(400, 'Empty file');
-    if (!req.file) throw new HttpError(400, "Missing 'logo' file");
-    const logoPath = await storeUpload(req.file);
-    const profile = await updateProfile({ logoPath });
-    recordAudit({ action: 'UPDATE', entity: 'CompanyProfile', entityId: profile.id, summary: 'Uploaded company logo', req });
-    res.json({ logoPath });
+    const file = req.file;
+    if (!file) throw badRequest('No file uploaded (field name must be "file")');
+    if (!hasImageSignature(file.path)) {
+      fs.rmSync(file.path, { force: true });
+      throw new HttpError(400, 'File content is not a valid PNG, JPEG or WebP image');
+    }
+    const kind = parseKind(req.params.kind);
+    const rel = path.posix.join('company', file.filename);
+    const updated = await svc.setCompanyImage(kind, rel);
+    if (!updated) throw conflict('Save the company profile before uploading images');
+    await audit({ action: 'UPDATE', entity: 'CompanyProfile', entityId: updated.id, summary: `Uploaded ${req.params.kind}`, req });
+    res.json(updated);
   }),
 );
 
-router.post(
-  '/signature',
-  imageUpload.single('signature'),
+companyRouter.delete(
+  '/image/:kind',
   asyncHandler(async (req, res) => {
-    if (req.file && req.file.size === 0) throw new HttpError(400, 'Empty file');
-    if (!req.file) throw new HttpError(400, "Missing 'signature' file");
-    const signaturePath = await storeUpload(req.file);
-    const profile = await updateProfile({ signaturePath });
-    recordAudit({ action: 'UPDATE', entity: 'CompanyProfile', entityId: profile.id, summary: 'Uploaded authorized signature', req });
-    res.json({ signaturePath });
+    const updated = await svc.setCompanyImage(parseKind(req.params.kind), null);
+    if (!updated) throw conflict('Company profile has not been created yet');
+    await audit({ action: 'UPDATE', entity: 'CompanyProfile', entityId: updated.id, summary: `Removed ${req.params.kind}`, req });
+    res.json(updated);
   }),
 );
 
-export default router;
+settingsRouter.get('/', asyncHandler(async (_req, res) => res.json(await svc.getSettings())));
+
+settingsRouter.put(
+  '/',
+  validateBody(settingsSchema),
+  asyncHandler(async (req, res) => {
+    const saved = await svc.saveSettings(req.body);
+    await audit({ action: 'UPDATE', entity: 'AppSettings', entityId: saved.id, summary: 'Settings updated', req });
+    res.json(saved);
+  }),
+);

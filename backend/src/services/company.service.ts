@@ -1,29 +1,43 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '../config/prisma';
-import { deleteUpload } from './storage.service';
+import { removeUpload } from '../middleware/upload';
+import { CompanyInput, SettingsInput } from '../validators/company.validator';
 
-export async function getProfile() {
-  let profile = await prisma.companyProfile.findFirst();
-  if (!profile) {
-    profile = await prisma.companyProfile.create({ data: { name: '' } });
-  }
-  return profile;
+export type ImageKind = 'logoPath' | 'signaturePath';
+
+export const getCompany = () => prisma.companyProfile.findFirst();
+
+/** GSTIN's first two digits are the state code, so derive it when it isn't supplied. */
+function withStateCode(data: CompanyInput): CompanyInput {
+  if (!data.stateCode && data.gstin) return { ...data, stateCode: data.gstin.slice(0, 2) };
+  return data;
 }
 
-export interface UpdateCompanyData extends Prisma.CompanyProfileUncheckedUpdateInput {
-  logoPath?: string | null;
-  signaturePath?: string | null;
+export async function saveCompany(input: CompanyInput) {
+  const data = withStateCode(input) as Prisma.CompanyProfileUncheckedCreateInput;
+  const existing = await prisma.companyProfile.findFirst();
+  if (existing) return prisma.companyProfile.update({ where: { id: existing.id }, data });
+  return prisma.companyProfile.create({ data });
 }
 
-export async function updateProfile(data: UpdateCompanyData) {
-  const existing = await getProfile();
-  const updated = await prisma.companyProfile.update({ where: { id: existing.id }, data });
-  // Remove replaced image files so the bucket/folder does not grow forever.
-  for (const key of ['logoPath', 'signaturePath'] as const) {
-    const oldFile = existing[key];
-    if (oldFile && data[key] !== undefined && data[key] !== oldFile) {
-      await deleteUpload(oldFile);
-    }
+/** Replaces the stored logo/signature and deletes the previous file. */
+export async function setCompanyImage(kind: ImageKind, relPath: string | null) {
+  const existing = await prisma.companyProfile.findFirst();
+  if (!existing) {
+    removeUpload(relPath);
+    return null; // route turns this into a 409: profile must be saved first
   }
+  const updated = await prisma.companyProfile.update({ where: { id: existing.id }, data: { [kind]: relPath } });
+  removeUpload(existing[kind]);
   return updated;
+}
+
+export async function getSettings() {
+  const existing = await prisma.appSettings.findFirst();
+  return existing ?? prisma.appSettings.create({ data: {} });
+}
+
+export async function saveSettings(input: SettingsInput) {
+  const current = await getSettings();
+  return prisma.appSettings.update({ where: { id: current.id }, data: input as Prisma.AppSettingsUpdateInput });
 }

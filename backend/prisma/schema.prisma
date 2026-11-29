@@ -1,7 +1,5 @@
 generator client {
-  provider      = "prisma-client-js"
-  // native: this machine · linux-musl: Alpine Docker image · rhel: Vercel's Amazon Linux runtime
-  binaryTargets = ["native", "linux-musl-openssl-3.0.x", "rhel-openssl-3.0.x"]
+  provider = "prisma-client-js"
 }
 
 datasource db {
@@ -84,13 +82,6 @@ enum NotificationType {
   SYSTEM
 }
 
-enum CustomerType {
-  B2B
-  B2C
-  EXPORT
-  OTHER
-}
-
 // ───────────── Settings / company ─────────────
 
 model CompanyProfile {
@@ -129,16 +120,6 @@ model AppSettings {
   prefixes         Json? // e.g. { "QUOTATION": "QT", "INVOICE": "INV" }
   autoBackup       Boolean  @default(false)
   backupFrequency  String?
-  // AI assistant (optional). Without a key the app falls back to built-in
-  // rule-based drafts, so every AI button keeps working offline.
-  aiApiKey         String?
-  aiBaseUrl        String? // OpenAI-compatible base, e.g. https://api.openai.com/v1
-  aiModel          String?
-  aiLanguage       String   @default("EN") // EN | HINGLISH
-  // Owner account (settable from the UI). Falls back to OWNER_* env vars
-  // when null, so a fresh deployment still boots with credentials.
-  ownerEmail       String?
-  ownerPasswordHash String?
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 }
@@ -158,12 +139,9 @@ model DocumentSequence {
 // ───────────── Masters ─────────────
 
 model Customer {
-  id              String       @id @default(uuid())
+  id              String    @id @default(uuid())
   name            String
-  contactPerson   String?
   mobile          String?
-  alternateMobile String?
-  customerType    CustomerType @default(B2C)
   email           String?
   gstin           String?
   billingAddress  String?
@@ -351,7 +329,6 @@ model Invoice {
   grandTotal       Decimal       @default(0) @db.Decimal(14, 2)
   amountPaid       Decimal       @default(0) @db.Decimal(14, 2)
   balanceDue       Decimal       @default(0) @db.Decimal(14, 2)
-  publicToken      String?       @unique
   paymentTerms     String?
   transportDetails String?
   vehicleNumber    String?

@@ -22,22 +22,12 @@ export default defineConfig({
       },
       workbox: {
         navigateFallback: '/index.html',
-        // Never answer file/API navigations (PDF tabs, uploads, exports) with
-        // the SPA shell — those must reach nginx/Express, not React Router.
-        navigateFallbackDenylist: [/^\/api\//, /^\/uploads\//],
         runtimeCaching: [
           {
-            // Master data + document lists stay readable while offline.
-            // File endpoints (pdf/export/attachment/backup) are excluded — they
-            // must always hit the network and never pollute the read cache.
-            urlPattern: ({ url, request }) =>
-              request.method === 'GET'
-              && url.pathname.startsWith('/api/')
-              && !/\/(pdf|export|attachment|download)(\/|$)/.test(url.pathname)
-              && ['customers', 'products', 'quotations', 'invoices', 'suppliers', 'dashboard'].some((p) => url.pathname.includes(p)),
+            urlPattern: ({ url }) => url.pathname.startsWith('/api/') && ['customers', 'products'].some((p) => url.pathname.includes(p)),
             handler: 'NetworkFirst',
             method: 'GET',
-            options: { cacheName: 'api-reads', networkTimeoutSeconds: 4, expiration: { maxEntries: 60, maxAgeSeconds: 7 * 24 * 3600 } },
+            options: { cacheName: 'api-masters', networkTimeoutSeconds: 4 },
           },
         ],
       },
@@ -45,17 +35,5 @@ export default defineConfig({
   ],
   resolve: { alias: { '@': path.resolve(__dirname, 'src') } },
   server: { port: 5173 },
-  build: {
-    rollupOptions: {
-      output: {
-        manualChunks: {
-          react: ['react', 'react-dom', 'react-router-dom'],
-          charts: ['recharts'],
-          forms: ['react-hook-form', 'zod', '@hookform/resolvers'],
-          data: ['@tanstack/react-query', '@tanstack/react-table', 'axios', 'idb'],
-        },
-      },
-    },
-  },
   test: { environment: 'jsdom', globals: true },
 });
