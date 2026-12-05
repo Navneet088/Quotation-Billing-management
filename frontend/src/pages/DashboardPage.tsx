@@ -1,9 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
-import { useMemo, useState } from 'react';
+import { useMemo, useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   FileText, Plus, ArrowRight, ArrowUpRight, Users, Boxes, TrendingUp, IndianRupee,
   Clock3, CheckCircle2, XCircle, AlertTriangle, Send, FileEdit, Activity, CalendarDays,
+  Sparkles, Wallet, RefreshCw, Loader2,
 } from 'lucide-react';
 import { api } from '@/services/api';
 import { formatMoney, formatDate, formatDateTime, cn } from '@/lib/utils';
@@ -13,6 +14,7 @@ import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { num } from '@/types/documents';
 import { useT, type TranslationKey } from '@/lib/i18n';
+import ReminderDraftsDialog from '@/components/documents/ReminderDraftsDialog';
 
 interface RecentQuotation {
   id: string;
@@ -51,7 +53,6 @@ const RANGE_LABELS: { key: RangeKey; labelKey: TranslationKey }[] = [
 ];
 
 function isoDate(d: Date) {
-  // Local date parts — `toISOString()` would shift IST dates back a day.
   const year = d.getFullYear();
   const month = String(d.getMonth() + 1).padStart(2, '0');
   const day = String(d.getDate()).padStart(2, '0');
@@ -65,7 +66,7 @@ function rangeToDates(key: RangeKey, customFrom: string, customTo: string): { fr
   }
   if (key === 'week') {
     const start = new Date(now);
-    const day = (now.getDay() + 6) % 7; // Monday as start
+    const day = (now.getDay() + 6) % 7;
     start.setDate(now.getDate() - day);
     return { from: isoDate(start), to: isoDate(now) };
   }
@@ -101,7 +102,6 @@ export default function DashboardPage() {
   if (isLoading) {
     return (
       <div className="space-y-4">
-        <Skeleton className="h-9 w-64" />
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {Array.from({ length: 7 }).map((_, i) => <Skeleton key={i} className="h-24" />)}
         </div>
@@ -135,6 +135,35 @@ export default function DashboardPage() {
     { to: '/quotations', label: t('viewAll'), icon: ArrowRight, tone: 'from-emerald-400 to-teal-600' },
   ];
 
+  // ── Overdue invoices panel (NeedsAttention) ──
+  const [paying, setPaying] = useState<any | null>(null);
+  const [drafting, setDrafting] = useState<string[] | null>(null);
+
+  const { data: overdueData, isLoading: overdueLoading } = useQuery({
+    queryKey: ['invoices', 'overdue', 'attention'],
+    queryFn: () => api.get<any>('/invoices?status=OVERDUE&limit=5&sort=date&order=desc'),
+  });
+
+  useEffect(() => {
+    if (refetch) refetch();
+  }, [refetch]);
+
+  const overdue = overdueData?.items ?? [];
+  const totalOverdue = overdue.reduce((s: number, inv: any) => s + Number(inv.balanceDue ?? 0), 0);
+  const needsAttention = overdue.length > 0;
+
+  // ── Backup reminder ──
+  const [backupDismissed, setBackupDismissed] = useState(() => {
+    try { return localStorage.getItem('qb-backup-reminder-dismissed') === new Date().toDateString(); } catch { return false; }
+  });
+  useEffect(() => {
+    localStorage.setItem('qb-backup-reminder-dismissed', new Date().toDateString());
+  }, []);
+
+  const backupStale = backupDismissed === false;
+
+  const recentActivities = data.recentActivities;
+
   return (
     <div className="space-y-6">
       {/* Hero */}
@@ -157,7 +186,13 @@ export default function DashboardPage() {
             <Link to="/quotations/new" className={buttonVariants({ size: 'lg', className: 'shadow-lg shadow-blue-900/40' })}>
               <Plus size={16} /> {t('newQuotation')}
             </Link>
-            <Link to="/quotations" className={buttonVariants({ variant: 'outline', size: 'lg', className: 'border-white/20 bg-white/10 text-white hover:border-white/30 hover:bg-white/20 hover:text-white dark:border-white/20 dark:bg-white/10 dark:text-white dark:hover:bg-white/20' })}>
+            <Link to="/customers?new=1" className={buttonVariants({ variant: 'outline', size: 'lg', className: 'border-white/20 bg-white/10 text-white hover:border-white/30 hover:bg-white/20 hover:text-white dark:border-white/20 dark:bg-white/10 dark:text-white dark:hover:bg-white/20' })}>
+              {t('customer')} <ArrowRight size={15} />
+            </Link>
+            <Link to="/products?new=1" className={buttonVariants({ variant: 'outline', size: 'lg', className: 'border-white/20 bg-white/10 text-white hover:border-white/30 hover:bg-white/20 hover:text-white dark:border-white/20 dark:bg-white/10 dark:text-white dark:hover:bg-white/20' })}>
+              {t('items')} <ArrowRight size={15} />
+            </Link>
+            <Link to="/quotations" className={buttonVariants({ variant: 'outline', size: 'lg', className: 'border-white/20 bg-white/10 text-white hover:border-white/30 hover:bg-white/30 hover:text-white dark:border-white/20 dark:bg-white/10 dark:text-white dark:hover:bg-white/20' })}>
               {t('quotations')} <ArrowRight size={15} />
             </Link>
           </div>
@@ -206,7 +241,7 @@ export default function DashboardPage() {
       </div>
 
       {/* Quick actions */}
-      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         {quickActions.map(({ to, label, icon: Icon, tone }) => (
           <button
             key={to}
@@ -233,66 +268,58 @@ export default function DashboardPage() {
         <StatCard icon={TrendingUp} label="Conversion Rate" value={`${c.conversionRate}%`} sub={`${c.acceptedQuotations} ${t('accepted')}`} tone="violet" to="/quotations?status=ACCEPTED" />
       </div>
 
-      {/* Recent quotations */}
-      <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white/90 shadow-soft backdrop-blur-sm dark:border-slate-800 dark:bg-slate-900/80">
-        <div className="flex items-center justify-between border-b border-slate-100/80 px-5 py-3.5 dark:border-slate-800">
-          <h3 className="flex items-center gap-2.5 font-display text-sm font-semibold tracking-tight text-slate-800 dark:text-slate-100">
-            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-blue-500 to-indigo-600 text-white shadow-md shadow-blue-500/25">
-              <FileText size={14} />
-            </span>
-            {t('recentQuotations')}
-          </h3>
-          <Link to="/quotations" className="flex items-center gap-1 text-xs font-semibold text-blue-600 transition-colors hover:text-blue-700 hover:underline dark:text-blue-400 dark:hover:text-blue-300">
-            {t('viewAll')} <ArrowRight size={12} />
-          </Link>
-        </div>
-        {data.recentQuotations.length === 0 ? (
-          <div className="flex flex-col items-center gap-2 px-6 py-12 text-center">
-            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-slate-100 text-slate-300 dark:bg-slate-800 dark:text-slate-600">
-              <Clock3 size={20} />
+      {/* Overdue invoices + reminder panel */}
+      {needsAttention && (
+        <div className="rounded-lg border border-red-200 bg-red-50/60 shadow-sm dark:border-red-900/60 dark:bg-red-900/15">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-red-200/70 px-4 py-2.5 dark:border-red-900/40">
+            <h3 className="flex items-center gap-2 text-sm font-semibold text-red-800 dark:text-red-200">
+              <AlertTriangle size={15} /> Needs attention · {overdue.length} overdue invoice{overdue.length > 1 ? 's' : ''}
+            </h3>
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="text-xs font-medium text-red-700 dark:text-red-300">{formatMoney(totalOverdue)} pending</span>
+              <Button size="sm" variant="outline" onClick={() => setDrafting([])}>
+                <Sparkles size={13} /> Draft reminders
+              </Button>
             </div>
-            <p className="text-sm text-slate-500 dark:text-slate-400">{t('noQuotationsPeriod')}</p>
-            <Link to="/quotations/new" className={buttonVariants({ size: 'sm', className: 'mt-2' })}>
-              <Plus size={14} /> {t('newQuotation')}
+          </div>
+          <ul className="divide-y divide-red-200/60 dark:divide-red-900/40">
+            {overdue.map((inv: any) => (
+              <li key={inv.id} className="flex flex-wrap items-center gap-2 px-4 py-2 text-sm">
+                <Link to={`/invoices/${inv.id}`} className="font-medium text-slate-800 hover:text-blue-600 hover:underline dark:text-slate-100">
+                  {inv.number}
+                </Link>
+                <span className="min-w-0 flex-1 truncate text-slate-500 dark:text-slate-400">{inv.customerSnapshot?.name}</span>
+                <span className="text-xs text-slate-400 dark:text-slate-500">due {formatDate(inv.dueDate ?? inv.date)}</span>
+                <span className="w-24 text-right font-semibold text-slate-800 dark:text-slate-100">{formatMoney(num(inv.balanceDue ?? 0))}</span>
+                <Button size="sm" variant="ghost" title={`Draft reminder for ${inv.number}`} onClick={() => setDrafting([inv.id])}>
+                  <Sparkles size={13} />
+                </Button>
+                <Button size="sm" variant="outline" onClick={() => setPaying(inv)}>
+                  <Wallet size={13} /> Record payment
+                </Button>
+              </li>
+            ))}
+          </ul>
+          <div className="px-4 py-2">
+            <Link to="/invoices?status=OVERDUE" className="text-xs font-medium text-blue-600 hover:underline dark:text-blue-400">
+              View all overdue invoices →
             </Link>
           </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-slate-100 text-left text-[11px] uppercase tracking-wide text-slate-400 dark:border-slate-800">
-                  <th className="px-5 py-2.5 font-semibold">{t('number')}</th>
-                  <th className="px-3 py-2.5 font-semibold">{t('client')}</th>
-                  <th className="px-3 py-2.5 font-semibold">{t('date')}</th>
-                  <th className="px-3 py-2.5 font-semibold">{t('validUntil')}</th>
-                  <th className="px-3 py-2.5 text-right font-semibold">{t('amount')}</th>
-                  <th className="px-3 py-2.5 font-semibold">{t('status')}</th>
-                  <th className="px-5 py-2.5 text-right font-semibold">{t('action')}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {data.recentQuotations.map((q) => (
-                  <tr key={q.id} className="transition-colors hover:bg-blue-50/30 dark:hover:bg-slate-800/30">
-                    <td className="px-5 py-3">
-                      <Link to={`/quotations/${q.id}`} className="font-semibold text-blue-700 hover:underline dark:text-blue-400">{q.number}</Link>
-                    </td>
-                    <td className="max-w-[180px] truncate px-3 py-3 text-slate-600 dark:text-slate-300">{q.customerName ?? '—'}</td>
-                    <td className="px-3 py-3 text-xs text-slate-500">{formatDate(q.date)}</td>
-                    <td className="px-3 py-3 text-xs text-slate-500">{q.validUntil ? formatDate(q.validUntil) : '—'}</td>
-                    <td className="px-3 py-3 text-right font-medium text-slate-800 dark:text-slate-100">{formatMoney(num(q.grandTotal))}</td>
-                    <td className="px-3 py-3"><StatusBadge status={q.status} /></td>
-                    <td className="px-5 py-3 text-right">
-                      <Link to={`/quotations/${q.id}`} className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 hover:underline dark:text-blue-400">
-                        {t('open')} <ArrowUpRight size={12} />
-                      </Link>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+        </div>
+      )}
+
+      {/* Backup reminder */}
+      {backupStale && (
+        <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-800 shadow-sm dark:border-amber-800 dark:border-amber-800 dark:bg-amber-900/20 dark:text-amber-200">
+          <div className="flex items-center gap-2">
+            <AlertTriangle size={16} /> It's been a while since your last backup — download a fresh copy to be safe.
           </div>
-        )}
-      </div>
+          <div className="flex items-center gap-2">
+            <Link to="/backup" className={buttonVariants({ variant: 'outline', size: 'sm' })}>Backup now</Link>
+            <Button variant="ghost" size="sm">Dismiss</Button>
+          </div>
+        </div>
+      )}
 
       {/* Recent activity */}
       <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white/90 shadow-soft backdrop-blur-sm dark:border-slate-800 dark:bg-slate-900/80">
@@ -303,17 +330,23 @@ export default function DashboardPage() {
             </span>
             {t('recentActivity')}
           </h3>
+          <Link to="/reports" className="flex items-center gap-1 text-xs font-semibold text-blue-600 transition-colors hover:text-blue-700 hover:underline dark:text-blue-400 dark:hover:text-blue-300">
+            {t('viewAll')} <ArrowRight size={12} />
+          </Link>
         </div>
-        <div className="divide-y divide-slate-100/80 dark:divide-slate-800">
-          {data.recentActivities.length === 0 ? (
-            <div className="flex flex-col items-center gap-2 px-6 py-10 text-center">
-              <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-slate-100 text-slate-300 dark:bg-slate-800 dark:text-slate-600">
-                <Clock3 size={20} />
-              </div>
-              <p className="text-sm text-slate-500 dark:text-slate-400">{t('noActivityYet')}</p>
+        {recentActivities.length === 0 ? (
+          <div className="flex flex-col items-center gap-2 px-6 py-10 text-center">
+            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-slate-100 text-slate-300 dark:bg-slate-800 dark:text-slate-600">
+              <Clock3 size={20} />
             </div>
-          ) : (
-            data.recentActivities.map((a) => (
+            <p className="text-sm text-slate-500 dark:text-slate-400">{t('noActivityYet')}</p>
+            <Link to="/quotations/new" className={buttonVariants({ size: 'sm', className: 'mt-2' })}>
+              <Plus size={14} /> {t('newQuotation')}
+            </Link>
+          </div>
+        ) : (
+          <div className="divide-y divide-slate-100/80 dark:divide-slate-800">
+            {recentActivities.map((a) => (
               <div key={a.id} className="flex items-center justify-between gap-3 px-5 py-3 transition-colors hover:bg-blue-50/30 dark:hover:bg-slate-800/30">
                 <div className="flex min-w-0 items-center gap-2.5">
                   <span className="rounded-md bg-blue-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-blue-600 ring-1 ring-inset ring-blue-600/15 dark:bg-blue-500/10 dark:text-blue-300 dark:ring-blue-400/20">
@@ -323,10 +356,17 @@ export default function DashboardPage() {
                 </div>
                 <span className="shrink-0 text-xs text-slate-400">{formatDateTime(a.createdAt)}</span>
               </div>
-            ))
-          )}
-        </div>
+            ))}
+          </div>
+        )}
       </div>
+
+      {/* Reminder Drafts Dialog */}
+      <ReminderDraftsDialog
+        open={drafting !== null}
+        onClose={() => setDrafting(null)}
+        invoiceIds={drafting && drafting.length > 0 ? drafting : undefined}
+      />
     </div>
   );
 }

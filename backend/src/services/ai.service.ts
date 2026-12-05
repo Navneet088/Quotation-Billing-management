@@ -4,6 +4,7 @@ import { prisma } from '../config/prisma';
 import { getSettings } from './settings.service';
 import { refreshOverdueInvoices } from './invoice.service';
 import { getExpensesReport, getGstReport, getSalesReport } from './report.service';
+import { getQuotationGstReport, getQuotationSalesReport } from './quotation-report.service';
 import { indianNumber } from './pdf.helpers';
 
 /**
@@ -17,7 +18,7 @@ import { indianNumber } from './pdf.helpers';
 
 export type AiLanguage = 'EN' | 'HINGLISH';
 export type AiSource = 'ai' | 'template';
-export type ReportKind = 'sales' | 'gst' | 'expenses';
+export type ReportKind = 'sales' | 'gst' | 'expenses' | 'quotations' | 'quotation-gst';
 
 export interface AiConfig {
   configured: boolean;
@@ -523,8 +524,7 @@ export interface ExpenseFacts {
   topCategory?: { category: string; amount: number };
 }
 
-export function summariseExpenses(facts: ExpenseFacts, language: AiLanguage): { summary: string; highlights: string[] } {
-  const share = facts.topCategory && facts.total > 0
+export function summariseExpenses(facts: ExpenseFacts, language: AiLanguage): { summary: string; highlights: string[] } {  const share = facts.topCategory && facts.total > 0
     ? Math.round((facts.topCategory.amount / facts.total) * 100)
     : null;
   const average = facts.months > 0 ? facts.total / facts.months : 0;

@@ -3,10 +3,12 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import {
   FileText, ReceiptIndianRupee, TrendingUp, CircleDollarSign, Download, Target, Clock,
-  CheckCircle2, XCircle,
+  CheckCircle2, XCircle, Wallet, Sparkles, Copy, Loader2, RefreshCw,
 } from 'lucide-react';
+import { PiIcon } from 'lucide-react';
 import {
   ComposedChart, Area, BarChart, Bar, LineChart, Line,
+  PieChart, Pie, Cell,
   XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Legend,
 } from 'recharts';
 import { api } from '@/services/api';
@@ -15,8 +17,9 @@ import { Button } from '@/components/ui/button';
 import { Input, Label } from '@/components/ui/input';
 import { Table, THead, TBody, TR, TH, TD } from '@/components/ui/table';
 import { formatMoney, formatDate } from '@/lib/utils';
+import { toast } from '@/store/toasts';
 
-type Tab = 'sales' | 'gst';
+type Tab = 'sales' | 'gst' | 'expenses';
 
 interface QuotationSalesReport {
   range: { from: string; to: string };
@@ -46,6 +49,12 @@ interface QuotationGstReport {
   byMonth: { month: string; taxable: number; cgst: number; sgst: number; igst: number; total: number }[];
   byRate: { gstRate: number; taxable: number; cgst: number; sgst: number; igst: number; lineCount: number }[];
   byHsn: { hsnSac: string; taxable: number; cgst: number; sgst: number; igst: number; lineCount: number }[];
+}
+
+interface ExpensesReport {
+  total: number; gstTotal: number; count: number;
+  byCategory: { category: string; amount: number; gst: number; count: number }[];
+  byMonth: { month: string; total: number; gst: number }[];
 }
 
 const monthLabel = (key: string) => {
@@ -88,16 +97,21 @@ function presetRange(preset: Preset): { from: string; to: string } | null {
   }
 }
 
+const PIE_COLORS = ['#3b82f6', '#8b5cf6', '#10b981', '#f59e0b', '#ef4444', '#06b6d4', '#ec4899', '#84cc16', '#6366f1', '#94a3b8'];
+
 export default function ReportsPage() {
   const [tab, setTab] = useState<Tab>('sales');
   const [preset, setPreset] = useState<Preset>('last12');
-  const [custom, setCustom] = useState<{ from: string; to: string }>(() => presetRange('last12')!);
+  const [custom, setCustom] = useState<{ from: string; to: string }>(() => {
+    const r = presetRange('last12')!;
+    return r;
+  });
 
   const range = useMemo(() => (preset === 'custom' ? custom : presetRange(preset)!), [preset, custom]);
   const qs = `from=${range.from}&to=${range.to}`;
 
   const sales = useQuery({
-    queryKey: ['reports', 'quotations', range],
+    queryKey: ['reports', 'sales', range],
     queryFn: () => api.get<QuotationSalesReport>(`/reports/quotations?${qs}`),
     enabled: tab === 'sales',
   });
@@ -105,6 +119,11 @@ export default function ReportsPage() {
     queryKey: ['reports', 'quotations-gst', range],
     queryFn: () => api.get<QuotationGstReport>(`/reports/quotations/gst?${qs}`),
     enabled: tab === 'gst',
+  });
+  const expenses = useQuery({
+    queryKey: ['reports', 'expenses', range],
+    queryFn: () => api.get<ExpensesReport>(`/reports/expenses?${qs}`),
+    enabled: tab === 'expenses',
   });
 
   const choosePreset = (p: Preset) => {
@@ -115,6 +134,7 @@ export default function ReportsPage() {
   const tabs: { key: Tab; label: string; icon: typeof ReceiptIndianRupee }[] = [
     { key: 'sales', label: 'Quotation sales', icon: ReceiptIndianRupee },
     { key: 'gst', label: 'GST summary', icon: FileText },
+    { key: 'expenses', label: 'Expenses', icon: Wallet },
   ];
 
   return (
@@ -177,6 +197,7 @@ export default function ReportsPage() {
 
       {tab === 'sales' && <SalesTab data={sales.data} isLoading={sales.isLoading} />}
       {tab === 'gst' && <GstTab data={gst.data} isLoading={gst.isLoading} />}
+      {tab === 'expenses' && <ExpensesTab data={expenses.data} isLoading={expenses.isLoading} />}
     </div>
   );
 }
@@ -454,6 +475,86 @@ function GstTab({ data, isLoading }: { data?: QuotationGstReport; isLoading: boo
                   <TD className="text-right text-sm">{formatMoney(r.sgst)}</TD>
                   <TD className="text-right text-sm">{formatMoney(r.igst)}</TD>
                   <TD className="text-right text-xs text-slate-500">{r.lineCount}</TD>
+                </TR>
+              ))}
+            </TBody>
+          </Table>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ─────────────────── Expenses ───────────────────
+
+function ExpensesTab({ data, isLoading }: { data?: ExpensesReport; isLoading: boolean }) {
+  if (isLoading || !data) return <Loading label="expenses report" />;
+
+  return (
+    <div className="space-y-4">
+      <div className="grid gap-3 sm:grid-cols-3">
+        <StatCard icon={Wallet} label="Total spend" value={formatMoney(data.total)} sub={`${data.count} expenses`} tone="red" />
+        <StatCard icon={FileText} label="GST paid on spend" value={formatMoney(data.gstTotal)} sub="input tax credit eligible" tone="emerald" />
+        <StatCard icon={PiIcon} label="Top category" value={data.byCategory[0]?.category ?? '—'} sub={data.byCategory[0] ? formatMoney(data.byCategory[0].amount) : ''} tone="amber" />
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <ChartCard title="Spend by category">
+          {data.byCategory.length === 0 ? (
+            <p className="py-16 text-center text-sm text-slate-400">No expenses in this period.</p>
+          ) : (
+            <ResponsiveContainer width="100%" height={260}>
+              <PieChart>
+                <Pie data={data.byCategory} dataKey="amount" nameKey="category" innerRadius={60} outerRadius={95} paddingAngle={2}>
+                  {data.byCategory.map((_, i) => (
+                    <Cell key={i} fill={PIE_COLORS[i % PIE_COLORS.length]} />
+                  ))}
+                </Pie>
+                <Tooltip formatter={(v) => formatMoney(Number(v))} />
+                <Legend wrapperStyle={{ fontSize: 12 }} />
+              </PieChart>
+            </ResponsiveContainer>
+          )}
+        </ChartCard>
+
+        <ChartCard title="Monthly spend">
+          <ResponsiveContainer width="100%" height={260}>
+            <BarChart data={data.byMonth}>
+              <CartesianGrid strokeDasharray="3 3" stroke="currentColor" className="text-slate-200 dark:text-slate-700" vertical={false} />
+              <XAxis dataKey="month" tickFormatter={monthLabel} fontSize={11} tickLine={false} axisLine={false} />
+              <YAxis fontSize={11} tickLine={false} axisLine={false} tickFormatter={(v) => (v >= 1000 ? `${(v / 1000).toFixed(0)}k` : String(v))} width={44} />
+              <Tooltip formatter={(v) => formatMoney(Number(v))} labelFormatter={(m) => monthLabel(String(m))} />
+              <Bar dataKey="total" fill="#ef4444" radius={[4, 4, 0, 0]} name="Spend" />
+            </BarChart>
+          </ResponsiveContainer>
+        </ChartCard>
+      </div>
+
+      <div className="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-800">
+        <h3 className="border-b border-slate-100 px-4 py-3 text-sm font-semibold text-slate-700 dark:border-slate-700 dark:text-slate-200">Category breakdown</h3>
+        {data.byCategory.length === 0 ? (
+          <p className="py-12 text-center text-sm text-slate-400">No expenses in this period.</p>
+        ) : (
+          <Table>
+            <THead>
+              <TR>
+                <TH>Category</TH>
+                <TH className="text-right">Entries</TH>
+                <TH className="text-right">GST paid</TH>
+                <TH className="text-right">Amount</TH>
+                <TH className="text-right">Share</TH>
+              </TR>
+            </THead>
+            <TBody>
+              {data.byCategory.map((c) => (
+                <TR key={c.category}>
+                  <TD className="text-sm font-medium">{c.category}</TD>
+                  <TD className="text-right text-sm">{c.count}</TD>
+                  <TD className="text-right text-sm">{formatMoney(c.gst)}</TD>
+                  <TD className="text-right font-medium">{formatMoney(c.amount)}</TD>
+                  <TD className="text-right text-xs text-slate-500">
+                    {data.total > 0 ? `${Math.round((c.amount / data.total) * 100)}%` : '—'}
+                  </TD>
                 </TR>
               ))}
             </TBody>
