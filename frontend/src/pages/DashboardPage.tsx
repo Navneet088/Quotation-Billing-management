@@ -162,6 +162,8 @@ export default function DashboardPage() {
 
   const backupStale = backupDismissed === false;
 
+  // Always render the backup reminder section to maintain hook order
+  const alwaysRenderBackup = backupStale;
   const recentActivities = data?.recentActivities ?? [];
 
   return (
@@ -309,19 +311,17 @@ export default function DashboardPage() {
       )}
 
       {/* Backup reminder */}
-      {backupStale && (
+      {backupStale ? (
         <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-800 shadow-sm dark:border-amber-800 dark:border-amber-800 dark:bg-amber-900/20 dark:text-amber-200">
           <div className="flex items-center gap-2">
             <AlertTriangle size={16} /> It's been a while since your last backup — download a fresh copy to be safe.
           </div>
           <div className="flex items-center gap-2">
             <Link to="/backup" className={buttonVariants({ variant: 'outline', size: 'sm' })}>Backup now</Link>
-            <span onMouseUp={(e: MouseEvent) => setBackupDismissed()} className="text-sm text-amber-800 cursor-pointer">
-              Dismiss
-            </span>
+            <Button variant="ghost" size="sm" onClick={() => setBackupDismissed()}>Dismiss</Button>
           </div>
         </div>
-      )}
+      ) : null}
 
       {/* Recent activity */}
       <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white/90 shadow-soft backdrop-blur-sm dark:border-slate-800 dark:bg-slate-900/80">
