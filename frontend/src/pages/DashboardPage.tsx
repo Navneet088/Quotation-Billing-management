@@ -96,7 +96,7 @@ export default function DashboardPage() {
 
   const { data, isLoading, error, refetch, isRefetching } = useQuery({
     queryKey: ['dashboard', query],
-    queryFn: () => api.get<DashboardData>(`/dashboard${query ? `?${query}` : ''}`),
+    queryFn: () => api.get<DashboardData | null>(`/dashboard${query ? `?${query}` : ''}`),
   });
 
   if (isLoading) {
@@ -110,7 +110,7 @@ export default function DashboardPage() {
     );
   }
 
-  if (error || !data) {
+  if (error || !data || data === null) {
     return (
       <ErrorState
         title="Could not load dashboard"
@@ -122,8 +122,8 @@ export default function DashboardPage() {
     );
   }
 
-  const c = data.cards;
-  const sc = c.quotationStatusCounts;
+  const c = data?.cards;
+  const sc = c?.quotationStatusCounts;
   const hour = new Date().getHours();
   const greeting = hour < 12 ? t('goodMorning') : hour < 17 ? t('goodAfternoon') : t('goodEvening');
   const today = new Date().toLocaleDateString(lang === 'HI' ? 'hi-IN' : 'en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
@@ -139,7 +139,7 @@ export default function DashboardPage() {
   const [paying, setPaying] = useState<any | null>(null);
   const [drafting, setDrafting] = useState<string[] | null>(null);
 
-  const { data: overdueData, isLoading: overdueLoading } = useQuery({
+  const { data: overdueData, isLoading: overdueLoading, isError } = useQuery({
     queryKey: ['invoices', 'overdue', 'attention'],
     queryFn: () => api.get<any>('/invoices?status=OVERDUE&limit=5&sort=date&order=desc'),
   });
@@ -162,7 +162,7 @@ export default function DashboardPage() {
 
   const backupStale = backupDismissed === false;
 
-  const recentActivities = data.recentActivities;
+  const recentActivities = data?.recentActivities ?? [];
 
   return (
     <div className="space-y-6">
@@ -316,7 +316,9 @@ export default function DashboardPage() {
           </div>
           <div className="flex items-center gap-2">
             <Link to="/backup" className={buttonVariants({ variant: 'outline', size: 'sm' })}>Backup now</Link>
-            <Button variant="ghost" size="sm">Dismiss</Button>
+            <span onMouseUp={(e: MouseEvent) => setBackupDismissed()} className="text-sm text-amber-800 cursor-pointer">
+              Dismiss
+            </span>
           </div>
         </div>
       )}
