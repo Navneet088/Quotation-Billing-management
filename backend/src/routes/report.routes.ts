@@ -4,6 +4,7 @@ import ExcelJS from 'exceljs';
 import { asyncHandler, notFound } from '../utils/http';
 import { validateQuery, getQuery } from '../middleware/validate';
 import { getExpensesReport, getGstReport, getSalesReport } from '../services/report.service';
+import { getQuotationGstReport, getQuotationSalesReport } from '../services/quotation-report.service';
 
 const router = Router();
 
@@ -13,6 +14,28 @@ const rangeQuerySchema = z.object({
 });
 
 type RangeQuery = z.infer<typeof rangeQuerySchema>;
+
+/** RFC-4180 cell escaping; a UTF-8 BOM is added by `toCsv` so Excel opens ₹ correctly. */
+function csvCell(value: unknown): string {
+  if (value === null || value === undefined) return '';
+  const text = String(value);
+  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+function toCsv(rows: unknown[][]): string {
+  return `\uFEFF${rows.map((row) => row.map(csvCell).join(',')).join('\r\n')}`;
+}
+
+function periodLabel(from?: string, to?: string): string {
+  const fmt = (value?: string) => (value ? new Date(`${value}T00:00:00`).toLocaleDateString('en-IN') : '—');
+  return `${fmt(from)} to ${fmt(to)}`;
+}
+
+function sendCsv(res: import('express').Response, filename: string, rows: unknown[][]) {
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+  res.send(toCsv(rows));
+}
 
 router.get(
   '/sales',
@@ -38,6 +61,99 @@ router.get(
   asyncHandler(async (req, res) => {
     const { from, to } = getQuery<RangeQuery>(req);
     res.json(await getExpensesReport(from, to));
+  }),
+);
+
+/** Quotation-centric reports — V1 hides invoices, so these are the numbers that matter. */
+router.get(
+  '/quotations',
+  validateQuery(rangeQuerySchema),
+  asyncHandler(async (req, res) => {
+    const { from, to } = getQuery<RangeQuery>(req);
+    res.json(await getQuotationSalesReport(from, to));
+  }),
+);
+
+router.get(
+  '/quotations/gst',
+  validateQuery(rangeQuerySchema),
+  asyncHandler(async (req, res) => {
+    const { from, to } = getQuery<RangeQuery>(req);
+    res.json(await getQuotationGstReport(from, to));
+  }),
+);
+
+router.get(
+  '/quotations/export',
+  validateQuery(rangeQuerySchema.extend({ kind: z.enum(['sales', 'gst']).default('sales') })),
+  asyncHandler(async (req, res) => {
+    const { from, to, kind } = getQuery<RangeQuery & { kind: 'sales' | 'gst' }>(req);
+    const period = periodLabel(from, to);
+    const suffix = `${from ?? 'start'}_to_${to ?? 'today'}`;
+
+    if (kind === 'gst') {
+      const report = await getQuotationGstReport(from, to);
+      const s = report.summary;
+      const rows: unknown[][] = [
+        ['GST Summary — Quotations'],
+        ['Period', period],
+        [],
+        ['Quotations', 'Taxable', 'CGST', 'SGST', 'IGST', 'Total GST', 'Quoted'],
+        [s.quotationCount, s.taxable, s.cgst, s.sgst, s.igst, s.totalGst, s.quoted],
+        [],
+        ['Month', 'Taxable', 'CGST', 'SGST', 'IGST', 'Total'],
+        ...report.byMonth.map((m) => [m.month, m.taxable, m.cgst, m.sgst, m.igst, m.total]),
+        [],
+        ['GST rate %', 'Taxable', 'CGST', 'SGST', 'IGST', 'Lines'],
+        ...report.byRate.map((r) => [r.gstRate, r.taxable, r.cgst, r.sgst, r.igst, r.lineCount]),
+        [],
+        ['HSN / SAC', 'Taxable', 'CGST', 'SGST', 'IGST', 'Lines'],
+        ...report.byHsn.map((r) => [r.hsnSac, r.taxable, r.cgst, r.sgst, r.igst, r.lineCount]),
+      ];
+      sendCsv(res, `quotation-gst-report-${suffix}.csv`, rows);
+      return;
+    }
+
+    const report = await getQuotationSalesReport(from, to);
+    const k = report.kpis;
+    const rows: unknown[][] = [
+      ['Quotation Sales Report'],
+      ['Period', period],
+      [],
+      ['Metric', 'Value'],
+      ['Quoted total', k.quotedTotal],
+      ['Quotations counted', k.quotationCount],
+      ['Average quotation value', k.averageValue],
+      ['Won total (accepted + converted)', k.wonTotal],
+      ['Won quotations', k.wonCount],
+      ['Quotation conversion %', k.conversionRate],
+      ['Value conversion %', k.valueConversionRate],
+      ['Drafts', k.draftCount],
+      ['Sent', k.sentCount],
+      ['Accepted', k.acceptedCount],
+      ['Converted', k.convertedCount],
+      ['Rejected', k.rejectedCount],
+      ['Expired', k.expiredCount],
+      [],
+      ['Month', 'Quoted', 'Won', 'Quotations'],
+      ...report.charts.monthly.map((m) => [m.month, m.quoted, m.won, m.count]),
+      [],
+      ['Top customer', 'Quotations', 'Quoted', 'Won'],
+      ...report.topCustomers.map((c) => [c.name, c.quotationCount, c.total, c.wonTotal]),
+      [],
+      ['Top item', 'Lines', 'Quantity', 'Amount'],
+      ...report.topProducts.map((p) => [p.name, p.count, p.quantity, p.amount]),
+      [],
+      ['Recent quotation', 'Customer', 'Date', 'Status', 'Total'],
+      ...report.recentQuotations.map((q) => [
+        q.number,
+        q.customerName,
+        new Date(q.date).toISOString().slice(0, 10),
+        q.status,
+        q.grandTotal,
+      ]),
+    ];
+    sendCsv(res, `quotation-sales-report-${suffix}.csv`, rows);
   }),
 );
 

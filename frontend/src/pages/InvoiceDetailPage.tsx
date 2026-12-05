@@ -158,7 +158,7 @@ export default function InvoiceDetailPage() {
 
       {/* Payment summary */}
       {!['DRAFT', 'CANCELLED'].includes(invoice.status) && (
-        <div className="mb-4 grid grid-cols-3 gap-3 rounded-lg border border-slate-200 bg-white p-4 text-center shadow-sm dark:border-slate-700 dark:bg-slate-800">
+        <div className="mb-4 grid grid-cols-3 gap-3 card-surface p-4 text-center">
           <div>
             <div className="text-xs text-slate-500">Grand Total</div>
             <div className="text-lg font-semibold">{formatMoney(num(invoice.grandTotal))}</div>
@@ -201,14 +201,14 @@ export default function InvoiceDetailPage() {
       }} company={invoice.companySnapshot ?? {}} />
 
       {(invoice.transportDetails || invoice.vehicleNumber) && (
-        <div className="mt-4 rounded-lg border border-slate-200 bg-white p-3 text-sm text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
+        <div className="mt-4 card-surface p-3 text-sm text-slate-600 dark:text-slate-300">
           <strong className="font-medium">Transport:</strong> {[invoice.transportDetails, invoice.vehicleNumber].filter(Boolean).join(' · ')}
         </div>
       )}
 
       {/* Payment history */}
       {liveAllocations.length > 0 && (
-        <div className="mt-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-800">
+        <div className="mt-4 card-surface p-4">
           <div className="mb-2 text-sm font-semibold">Payments received</div>
           <ul className="space-y-1 text-sm">
             {liveAllocations.map((a) => (

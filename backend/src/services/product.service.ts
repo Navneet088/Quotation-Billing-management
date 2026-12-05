@@ -1,14 +1,16 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '../config/prisma';
+import { currentBusinessId } from '../config/tenant';
 import { ListQuery, skipTake } from '../utils/pagination';
 
 export interface ProductListQuery extends ListQuery {
   category?: string;
   type?: 'PRODUCT' | 'SERVICE';
+  active?: 'true' | 'false';
 }
 
-export function buildWhere(q: ProductListQuery): Prisma.ProductWhereInput {
-  const where: Prisma.ProductWhereInput = { deletedAt: null };
+export function buildWhere(q: ProductListQuery, businessId = currentBusinessId()): Prisma.ProductWhereInput {
+  const where: Prisma.ProductWhereInput = { businessId, deletedAt: null };
   if (q.q) {
     where.OR = [
       { name: { contains: q.q, mode: 'insensitive' } },
@@ -20,11 +22,13 @@ export function buildWhere(q: ProductListQuery): Prisma.ProductWhereInput {
   if (q.category) where.category = { name: q.category };
   if (q.type === 'SERVICE') where.isService = true;
   if (q.type === 'PRODUCT') where.isService = false;
+  if (q.active === 'true') where.isActive = true;
+  if (q.active === 'false') where.isActive = false;
   return where;
 }
 
-export async function list(q: ProductListQuery) {
-  const where = buildWhere(q);
+export async function list(q: ProductListQuery, businessId = currentBusinessId()) {
+  const where = buildWhere(q, businessId);
   const orderBy: Prisma.ProductOrderByWithRelationInput =
     q.sort === 'name' ? { name: q.order } : q.sort === 'price' ? { sellingPrice: q.order } : { createdAt: q.order };
 
@@ -35,21 +39,21 @@ export async function list(q: ProductListQuery) {
   return { items, total };
 }
 
-export async function categories() {
+export async function categories(businessId = currentBusinessId()) {
   return prisma.productCategory.findMany({
-    where: { deletedAt: null },
+    where: { businessId, deletedAt: null },
     orderBy: { name: 'asc' },
     include: { _count: { select: { products: { where: { deletedAt: null } } } } },
   });
 }
 
 /** Resolves (or creates) a category by name; '' or null keeps the product uncategorized. */
-export async function resolveCategory(name?: string | null) {
+export async function resolveCategory(name?: string | null, businessId = currentBusinessId()) {
   if (!name || name.trim() === '') return null;
   const trimmed = name.trim();
   const existing = await prisma.productCategory.upsert({
-    where: { name: trimmed },
-    create: { name: trimmed },
+    where: { businessId_name: { businessId, name: trimmed } },
+    create: { businessId, name: trimmed },
     update: {},
   });
   return existing.id;

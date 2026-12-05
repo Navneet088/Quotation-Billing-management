@@ -1,18 +1,21 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '../config/prisma';
+import { currentBusinessId } from '../config/tenant';
 import { HttpError } from '../utils/http';
 import { resolveParties, partyTaxType, computeTotals, buildItemRows, withDocumentNumber, type DocumentItemInput } from './document.service';
 
-/** Converts an accepted/sent quotation into a tax invoice. */
-export async function convertQuotationToInvoice(quotationId: string) {
-  const source = await prisma.quotation.findFirst({
-    where: { id: quotationId, deletedAt: null },
-    include: { items: true, customer: true },
-  });
-  if (!source) throw new HttpError(404, 'Quotation not found');
-  if (source.status === 'CONVERTED') throw new HttpError(409, 'Quotation is already converted');
+type QuotationSource = Awaited<ReturnType<typeof loadSource>>;
 
-  const items: DocumentItemInput[] = source.items.map((i) => ({
+async function loadSource(quotationId: string, businessId: string) {
+  const source = await prisma.quotation.findFirst({
+    where: { id: quotationId, businessId, deletedAt: null },
+    include: { items: { orderBy: { position: 'asc' } }, charges: { orderBy: { position: 'asc' } }, customer: true },
+  });
+  return source;
+}
+
+function sourceItems(source: NonNullable<QuotationSource>): DocumentItemInput[] {
+  return source.items.map((i) => ({
     productId: i.productId,
     name: i.name,
     description: i.description,
@@ -23,9 +26,14 @@ export async function convertQuotationToInvoice(quotationId: string) {
     discountPct: Number(i.discountPct),
     discountAmt: Number(i.discountAmt),
     gstRate: Number(i.gstRate),
+    isOptional: i.isOptional,
+    includeInTotal: i.includeInTotal,
   }));
+}
 
-  const { company } = await resolveParties(source.customerId);
+async function prepare(source: NonNullable<QuotationSource>) {
+  const items = sourceItems(source);
+  const { company } = await resolveParties(source.customerId, null, source.businessId);
   const settings = await prisma.appSettings.findFirst();
   const gstEnabled = settings?.gstEnabled ?? true;
   const taxType = partyTaxType(company.stateCode, source.customer.stateCode, gstEnabled);
@@ -33,10 +41,27 @@ export async function convertQuotationToInvoice(quotationId: string) {
   const gst = computeTotals({
     items,
     freight: Number(source.freight),
+    charges: source.charges.map((c) => ({
+      name: c.name, amount: Number(c.amount), isTaxable: c.isTaxable, gstRate: Number(c.gstRate),
+    })),
+    overallDiscount: {
+      type: source.overallDiscountType as 'NONE' | 'PERCENT' | 'AMOUNT',
+      value: Number(source.overallDiscountValue),
+    },
     roundOff: Number(source.roundOff) !== 0,
     pricesIncludeTax: source.pricesIncludeTax,
     taxType,
   });
+  return { items, gst, taxType };
+}
+
+/** Converts an accepted/sent quotation into a tax invoice. */
+export async function convertQuotationToInvoice(quotationId: string, businessId = currentBusinessId()) {
+  const source = await loadSource(quotationId, businessId);
+  if (!source) throw new HttpError(404, 'Quotation not found');
+  if (source.status === 'CONVERTED') throw new HttpError(409, 'Quotation is already converted');
+
+  const { items, gst, taxType } = await prepare(source);
 
   return withDocumentNumber('INVOICE', new Date(), async (number) => {
     const invoice = await prisma.invoice.create({
@@ -49,12 +74,15 @@ export async function convertQuotationToInvoice(quotationId: string) {
         taxType,
         pricesIncludeTax: source.pricesIncludeTax,
         subtotal: new Prisma.Decimal(gst.subtotal),
-        discountTotal: new Prisma.Decimal(gst.discountTotal),
+        discountTotal: new Prisma.Decimal(
+          (Number(gst.discountTotal) + Number(gst.overallDiscountTotal)).toFixed(2),
+        ),
         taxableTotal: new Prisma.Decimal(gst.taxableTotal),
         cgstTotal: new Prisma.Decimal(gst.cgstTotal),
         sgstTotal: new Prisma.Decimal(gst.sgstTotal),
         igstTotal: new Prisma.Decimal(gst.igstTotal),
-        freight: new Prisma.Decimal(gst.freight),
+        // Other charges are folded into the invoice's single freight field.
+        freight: new Prisma.Decimal(gst.chargesTotal),
         roundOff: new Prisma.Decimal(gst.roundOff),
         grandTotal: new Prisma.Decimal(gst.grandTotal),
         balanceDue: new Prisma.Decimal(gst.grandTotal),
@@ -84,39 +112,12 @@ export async function convertQuotationToInvoice(quotationId: string) {
 }
 
 /** Converts a quotation into a proforma invoice. */
-export async function convertQuotationToProforma(quotationId: string) {
-  const source = await prisma.quotation.findFirst({
-    where: { id: quotationId, deletedAt: null },
-    include: { items: true, customer: true },
-  });
+export async function convertQuotationToProforma(quotationId: string, businessId = currentBusinessId()) {
+  const source = await loadSource(quotationId, businessId);
   if (!source) throw new HttpError(404, 'Quotation not found');
   if (source.status === 'CONVERTED') throw new HttpError(409, 'Quotation is already converted');
 
-  const items: DocumentItemInput[] = source.items.map((i) => ({
-    productId: i.productId,
-    name: i.name,
-    description: i.description,
-    hsnSac: i.hsnSac,
-    unit: i.unit,
-    quantity: Number(i.quantity),
-    rate: Number(i.rate),
-    discountPct: Number(i.discountPct),
-    discountAmt: Number(i.discountAmt),
-    gstRate: Number(i.gstRate),
-  }));
-
-  const { company } = await resolveParties(source.customerId);
-  const settings = await prisma.appSettings.findFirst();
-  const gstEnabled = settings?.gstEnabled ?? true;
-  const taxType = partyTaxType(company.stateCode, source.customer.stateCode, gstEnabled);
-
-  const gst = computeTotals({
-    items,
-    freight: Number(source.freight),
-    roundOff: Number(source.roundOff) !== 0,
-    pricesIncludeTax: source.pricesIncludeTax,
-    taxType,
-  });
+  const { items, gst, taxType } = await prepare(source);
 
   return withDocumentNumber('PROFORMA', new Date(), async (number) => {
     const proforma = await prisma.proformaInvoice.create({
@@ -130,12 +131,14 @@ export async function convertQuotationToProforma(quotationId: string) {
         taxType,
         pricesIncludeTax: source.pricesIncludeTax,
         subtotal: new Prisma.Decimal(gst.subtotal),
-        discountTotal: new Prisma.Decimal(gst.discountTotal),
+        discountTotal: new Prisma.Decimal(
+          (Number(gst.discountTotal) + Number(gst.overallDiscountTotal)).toFixed(2),
+        ),
         taxableTotal: new Prisma.Decimal(gst.taxableTotal),
         cgstTotal: new Prisma.Decimal(gst.cgstTotal),
         sgstTotal: new Prisma.Decimal(gst.sgstTotal),
         igstTotal: new Prisma.Decimal(gst.igstTotal),
-        freight: new Prisma.Decimal(gst.freight),
+        freight: new Prisma.Decimal(gst.chargesTotal),
         roundOff: new Prisma.Decimal(gst.roundOff),
         grandTotal: new Prisma.Decimal(gst.grandTotal),
         terms: source.terms,

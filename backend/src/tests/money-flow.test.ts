@@ -13,6 +13,7 @@ import { convertQuotationToInvoice } from '../services/convert.service';
 import { createReceipt, cancelReceipt, type ReceiptInput } from '../services/receipt.service';
 import { HttpError } from '../utils/http';
 import type { DocumentItemInput } from '../services/document.service';
+import { DEFAULT_BUSINESS_ID } from '../config/tenant';
 
 const STAMP = `TEST-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 
@@ -28,12 +29,14 @@ beforeAll(async () => {
   const company = await prisma.companyProfile.findFirst();
   if (!company) throw new Error('CompanyProfile must exist for these tests');
   const customer = await prisma.customer.create({
-    data: { name: `${STAMP} Pvt Ltd`, state: 'Delhi', stateCode: '07' },
+    data: { name: `${STAMP} Pvt Ltd`, state: 'Delhi', stateCode: '07', businessId: DEFAULT_BUSINESS_ID },
   });
   customerId = customer.id;
 });
 
 afterAll(async () => {
+  // A failed beforeAll leaves customerId undefined — never run an unfiltered delete.
+  if (!customerId) return;
   // Children first, parents last. Sequences and the audit trail stay — consumed numbers are permanent by design.
   await prisma.paymentAllocation.deleteMany({ where: { invoice: { customerId } } });
   await prisma.paymentTransaction.deleteMany({ where: { customerId } });

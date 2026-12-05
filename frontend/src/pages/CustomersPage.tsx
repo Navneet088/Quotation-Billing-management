@@ -24,9 +24,11 @@ export interface Customer {
   alternateMobile?: string | null;
   email?: string | null;
   gstin?: string | null;
+  gstRegistered?: 'YES' | 'NO' | 'UNKNOWN';
   customerType?: string;
   billingAddress?: string | null;
   shippingAddress?: string | null;
+  country?: string | null;
   state?: string | null;
   stateCode?: string | null;
   city?: string | null;
@@ -44,23 +46,32 @@ const customerSchema = z.object({
   mobile: z.string().optional(),
   alternateMobile: z.string().optional(),
   email: z.string().email('Invalid email').optional().or(z.literal('')),
+  gstRegistered: z.enum(['YES', 'NO', 'UNKNOWN']).default('UNKNOWN'),
   gstin: z.string().regex(/^$|^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][0-9A-Z]Z[0-9A-Z]$/, 'Invalid GSTIN (e.g. 27ABCDE1234F1Z5)').optional(),
   customerType: z.enum(['B2B', 'B2C', 'EXPORT', 'OTHER']).default('B2C'),
   billingAddress: z.string().optional(),
   shippingAddress: z.string().optional(),
+  country: z.string().optional(),
   state: z.string().optional(),
   stateCode: z.string().optional(),
   city: z.string().optional(),
   pincode: z.string().optional(),
   notes: z.string().optional(),
   openingBalance: z.coerce.number().min(0).default(0),
+}).superRefine((v, ctx) => {
+  if (!v.mobile?.trim() && !v.email?.trim()) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['mobile'], message: 'Provide a mobile number or email' });
+  }
+  if (v.gstRegistered === 'YES' && !v.gstin?.trim()) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['gstin'], message: 'GSTIN is required for a GST-registered customer' });
+  }
 });
 
 type CustomerForm = z.infer<typeof customerSchema>;
 
 const emptyForm: CustomerForm = {
-  name: '', contactPerson: '', mobile: '', alternateMobile: '', email: '', gstin: '',
-  customerType: 'B2C', billingAddress: '', shippingAddress: '', state: '', stateCode: '',
+  name: '', contactPerson: '', mobile: '', alternateMobile: '', email: '', gstRegistered: 'UNKNOWN', gstin: '',
+  customerType: 'B2C', billingAddress: '', shippingAddress: '', country: 'India', state: '', stateCode: '',
   city: '', pincode: '', notes: '', openingBalance: 0,
 };
 
@@ -90,10 +101,11 @@ export default function CustomersPage() {
     setEditing(c);
     form.reset({
       name: c.name, contactPerson: c.contactPerson ?? '', mobile: c.mobile ?? '', alternateMobile: c.alternateMobile ?? '',
-      email: c.email ?? '', gstin: c.gstin ?? '', customerType: (c.customerType as CustomerForm['customerType']) ?? 'B2C',
-      billingAddress: c.billingAddress ?? '', shippingAddress: c.shippingAddress ?? '', state: c.state ?? '',
-      stateCode: c.stateCode ?? '', city: c.city ?? '', pincode: c.pincode ?? '', notes: c.notes ?? '',
-      openingBalance: c.openingBalance ?? 0,
+      email: c.email ?? '', gstRegistered: c.gstRegistered ?? 'UNKNOWN', gstin: c.gstin ?? '',
+      customerType: (c.customerType as CustomerForm['customerType']) ?? 'B2C',
+      billingAddress: c.billingAddress ?? '', shippingAddress: c.shippingAddress ?? '', country: c.country ?? 'India',
+      state: c.state ?? '', stateCode: c.stateCode ?? '', city: c.city ?? '', pincode: c.pincode ?? '',
+      notes: c.notes ?? '', openingBalance: c.openingBalance ?? 0,
     });
     setDialogOpen(true);
   };
@@ -147,7 +159,7 @@ export default function CustomersPage() {
         </div>
       </div>
 
-      <div className="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-800">
+      <div className="overflow-hidden card-surface">
         {isLoading ? (
           <TableSkeleton rows={6} cols={5} />
         ) : !data || data.items.length === 0 ? (
@@ -244,9 +256,21 @@ export default function CustomersPage() {
               <FieldError message={form.formState.errors.email?.message} />
             </div>
             <div>
+              <Label>GST Status</Label>
+              <Select {...form.register('gstRegistered')}>
+                <option value="UNKNOWN">Not specified</option>
+                <option value="YES">GST registered</option>
+                <option value="NO">Not registered</option>
+              </Select>
+            </div>
+            <div>
               <Label>GSTIN</Label>
               <Input {...form.register('gstin')} className="uppercase" placeholder="27ABCDE1234F1Z5" />
               <FieldError message={form.formState.errors.gstin?.message} />
+            </div>
+            <div>
+              <Label>Country</Label>
+              <Input {...form.register('country')} placeholder="India" />
             </div>
             <div>
               <Label>State</Label>

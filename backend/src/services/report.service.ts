@@ -1,5 +1,6 @@
 import { Prisma, InvoiceStatus, QuotationStatus } from '@prisma/client';
 import { prisma } from '../config/prisma';
+import { currentBusinessId } from '../config/tenant';
 
 const ACTIVE_INVOICE = { deletedAt: null, status: { notIn: ['DRAFT', 'CANCELLED'] as InvoiceStatus[] } };
 
@@ -97,7 +98,7 @@ export async function getSalesReport(from?: Date | string, to?: Date | string) {
     outstandingInvoices,
   ] = await Promise.all([
     prisma.quotation.aggregate({
-      where: { deletedAt: null, status: { notIn: ['DRAFT', 'REJECTED'] as QuotationStatus[] }, date: { gte: range.from, lte: range.to } },
+      where: { businessId: currentBusinessId(), deletedAt: null, status: { notIn: ['DRAFT', 'REJECTED'] as QuotationStatus[] }, date: { gte: range.from, lte: range.to } },
       _sum: { grandTotal: true },
       _count: { _all: true },
     }),
@@ -114,7 +115,7 @@ export async function getSalesReport(from?: Date | string, to?: Date | string) {
     prisma.expense.aggregate({ where: { date: { gte: range.from, lte: range.to } }, _sum: { amount: true }, _count: { _all: true } }),
     prisma.quotation.groupBy({
       by: ['status'],
-      where: { deletedAt: null, date: { gte: range.from, lte: range.to } },
+      where: { businessId: currentBusinessId(), deletedAt: null, date: { gte: range.from, lte: range.to } },
       _count: { _all: true },
     }),
     prisma.invoice.groupBy({

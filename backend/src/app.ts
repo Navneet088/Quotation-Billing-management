@@ -16,6 +16,7 @@ import {
 } from './services/storage.service';
 import authRoutes from './routes/auth.routes';
 import companyRoutes from './routes/company.routes';
+import templateRoutes from './routes/template.routes';
 import customerRoutes from './routes/customer.routes';
 import supplierRoutes from './routes/supplier.routes';
 import productRoutes from './routes/product.routes';
@@ -93,6 +94,7 @@ export function createApp() {
   api.use('/dashboard', dashboardRoutes);
   api.use('/notifications', notificationRoutes);
   api.use('/company', companyRoutes);
+  api.use('/templates', templateRoutes);
   api.use('/customers', customerRoutes);
   api.use('/suppliers', supplierRoutes);
   api.use('/products', productRoutes);

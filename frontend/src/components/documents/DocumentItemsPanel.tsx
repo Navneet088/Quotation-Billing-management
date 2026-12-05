@@ -1,4 +1,4 @@
-import { useFieldArray, type Control, type FieldErrors, type FieldValues } from 'react-hook-form';
+import { useFieldArray, useWatch, type Control, type FieldErrors, type FieldValues } from 'react-hook-form';
 import { useState } from 'react';
 import {
   DndContext, closestCenter, PointerSensor, useSensor, useSensors,
@@ -6,7 +6,7 @@ import {
 } from '@dnd-kit/core';
 import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { restrictToVerticalAxis } from '@dnd-kit/modifiers';
-import { Plus, GripVertical, Trash2, Package, AlertTriangle } from 'lucide-react';
+import { Plus, GripVertical, Trash2, Package, AlertTriangle, Copy } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input, Select } from '@/components/ui/input';import { num, type ProductLite } from '@/types/documents';
 
@@ -21,6 +21,8 @@ export interface DocumentItemFormValues {
   discountPct: number;
   discountAmt: number;
   gstRate: number;
+  isOptional?: boolean;
+  includeInTotal?: boolean;
 }
 
 /** Sortable wrapper for one item row (drag handle only, vertical axis). */
@@ -30,7 +32,7 @@ function SortableRow({ id, children }: { id: string; children: React.ReactNode }
     <div
       ref={setNodeRef}
       style={{ transform: transform ? `translate3d(0, ${transform.y}px, 0)` : undefined, transition }}
-      className={`grid grid-cols-[auto_repeat(4,minmax(0,1fr))_repeat(3,5.5rem)_auto] items-center gap-1.5 rounded border border-slate-100 bg-white p-1.5 dark:border-slate-700 dark:bg-slate-800 ${
+      className={`grid grid-cols-[auto_repeat(4,minmax(0,1fr))_repeat(3,5.5rem)_auto] items-center gap-1.5 rounded-xl border border-slate-200/80 bg-white/70 p-1.5 transition-colors hover:border-slate-300 dark:border-slate-700 dark:bg-slate-900/40 dark:hover:border-slate-600 ${
         isDragging ? 'relative z-10 opacity-80 shadow-lg' : ''
       }`}
     >
@@ -61,7 +63,7 @@ export default function DocumentItemsPanel<TFieldValues extends FieldValues>({ c
   const typedControl = control as unknown as Control<ItemsForm>;
   const typedErrors = errors as unknown as FieldErrors<ItemsForm>;
   const [pickerError, setPickerError] = useState(false);
-  const { fields, append, remove, move } = useFieldArray({ control: typedControl, name: 'items' });
+  const { fields, append, insert, remove, move } = useFieldArray({ control: typedControl, name: 'items' });
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
 
   const addFromCatalogue = (productId: string) => {
@@ -74,6 +76,26 @@ export default function DocumentItemsPanel<TFieldValues extends FieldValues>({ c
     append({
       productId: p.id, name: p.name, description: p.description ?? '', hsnSac: p.hsnSac ?? '',
       unit: p.unit, quantity: 1, rate: num(p.sellingPrice), discountPct: 0, discountAmt: 0, gstRate: num(p.gstRate),
+      isOptional: false, includeInTotal: false,
+    });
+  };
+
+  const duplicateRow = (index: number) => {
+    const row = fields[index];
+    if (!row) return;
+    insert(index + 1, {
+      productId: row.productId ?? null,
+      name: row.name,
+      description: row.description ?? '',
+      hsnSac: row.hsnSac ?? '',
+      unit: row.unit,
+      quantity: row.quantity,
+      rate: row.rate,
+      discountPct: row.discountPct,
+      discountAmt: row.discountAmt,
+      gstRate: row.gstRate,
+      isOptional: row.isOptional ?? false,
+      includeInTotal: row.includeInTotal !== false,
     });
   };
 
@@ -87,7 +109,7 @@ export default function DocumentItemsPanel<TFieldValues extends FieldValues>({ c
   };
 
   return (
-    <div className="rounded-lg border border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-800">
+    <div className="card-surface">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-4 py-2.5 dark:border-slate-700">
         <span className="text-sm font-semibold">Items</span>
         <div className="flex items-center gap-2">
@@ -104,12 +126,16 @@ export default function DocumentItemsPanel<TFieldValues extends FieldValues>({ c
           </Select>
           <Button
             size="sm" variant="outline"
-            onClick={() => append({ productId: null, name: '', description: '', hsnSac: '', unit: 'NOS', quantity: 1, rate: 0, discountPct: 0, discountAmt: 0, gstRate: defaultGstRate })}
+            onClick={() => append({ productId: null, name: '', description: '', hsnSac: '', unit: 'NOS', quantity: 1, rate: 0, discountPct: 0, discountAmt: 0, gstRate: defaultGstRate, isOptional: false, includeInTotal: false })}
           >
             <Plus size={14} /> Custom item
           </Button>
         </div>
       </div>
+
+      <datalist id="gst-rate-presets">
+        {[0, 5, 12, 18, 28].map((r) => <option key={r} value={r} />)}
+      </datalist>
 
       {pickerError && (
         <p className="px-4 pt-2 text-xs text-red-600"><AlertTriangle size={12} className="mr-1 inline" />Product not found in catalogue.</p>
@@ -118,8 +144,9 @@ export default function DocumentItemsPanel<TFieldValues extends FieldValues>({ c
         <p className="px-4 pt-2 text-xs text-red-600"><AlertTriangle size={12} className="mr-1 inline" />{typedErrors.items.message}</p>
       )}
 
-      <div className="p-3">
-        <div className="mb-1 grid grid-cols-[auto_repeat(4,minmax(0,1fr))_repeat(3,5.5rem)_auto] items-center gap-1.5 px-2 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+      <div className="overflow-x-auto p-3">
+        <div className="min-w-[820px]">
+        <div className="mb-1.5 grid grid-cols-[auto_repeat(4,minmax(0,1fr))_repeat(3,5.5rem)_auto] items-center gap-1.5 px-2 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
           <span />
           <span>Item</span>
           <span>HSN/SAC</span>
@@ -139,6 +166,7 @@ export default function DocumentItemsPanel<TFieldValues extends FieldValues>({ c
                   <div className="min-w-0">
                     <Input className="text-sm" placeholder="Item name" {...typedControl.register(`items.${i}.name` as const)} />
                     <Input className="mt-1 text-xs" placeholder="Description (optional)" {...typedControl.register(`items.${i}.description` as const)} />
+                    <ItemOptionalControls control={typedControl} index={i} />
                     <FieldErrorOr itemErr={itemErr} />
                   </div>
                   <Input placeholder="HSN" {...typedControl.register(`items.${i}.hsnSac` as const)} />
@@ -149,10 +177,15 @@ export default function DocumentItemsPanel<TFieldValues extends FieldValues>({ c
                   </div>
                   <Input type="number" min="0" max="100" step="0.01" {...typedControl.register(`items.${i}.discountPct` as const)} />
                   <Input type="number" min="0" step="0.01" {...typedControl.register(`items.${i}.discountAmt` as const)} />
-                  <Input type="number" min="0" max="100" step="0.01" {...typedControl.register(`items.${i}.gstRate` as const)} />
-                  <Button size="icon" variant="ghost" aria-label={`Remove item ${i + 1}`} onClick={() => remove(i)}>
-                    <Trash2 size={14} className="text-red-500" />
-                  </Button>
+                  <Input type="number" min="0" max="100" step="0.01" list="gst-rate-presets" {...typedControl.register(`items.${i}.gstRate` as const)} />
+                  <div className="flex items-center">
+                    <Button size="icon" variant="ghost" aria-label={`Duplicate item ${i + 1}`} onClick={() => duplicateRow(i)}>
+                      <Copy size={13} className="text-slate-400" />
+                    </Button>
+                    <Button size="icon" variant="ghost" aria-label={`Remove item ${i + 1}`} onClick={() => remove(i)}>
+                      <Trash2 size={14} className="text-red-500" />
+                    </Button>
+                  </div>
                 </SortableRow>
               );
             })}
@@ -164,7 +197,26 @@ export default function DocumentItemsPanel<TFieldValues extends FieldValues>({ c
             No items — add one from the catalogue or create a custom item.
           </p>
         )}
+        </div>
       </div>
+    </div>
+  );
+}
+
+function ItemOptionalControls({ control, index }: { control: Control<ItemsForm>; index: number }) {
+  const isOptional = useWatch({ control, name: `items.${index}.isOptional` });
+  return (
+    <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500">
+      <label className="flex cursor-pointer items-center gap-1.5">
+        <input type="checkbox" className="h-3 w-3 accent-blue-600" {...control.register(`items.${index}.isOptional` as const)} />
+        Optional item
+      </label>
+      {isOptional && (
+        <label className="flex cursor-pointer items-center gap-1.5 text-amber-600 dark:text-amber-400">
+          <input type="checkbox" className="h-3 w-3 accent-amber-500" {...control.register(`items.${index}.includeInTotal` as const)} />
+          Include in total
+        </label>
+      )}
     </div>
   );
 }

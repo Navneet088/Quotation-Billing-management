@@ -91,6 +91,154 @@ enum CustomerType {
   OTHER
 }
 
+enum GstRegistrationStatus {
+  YES
+  NO
+  UNKNOWN
+}
+
+enum UserStatus {
+  ACTIVE
+  DISABLED
+}
+
+// ───────────── Users / businesses ─────────────
+
+model User {
+  id               String     @id @default(uuid())
+  fullName         String
+  email            String     @unique
+  mobile           String?
+  passwordHash     String
+  emailVerifiedAt  DateTime?
+  mobileVerifiedAt DateTime?
+  language         String     @default("EN") // EN | HI
+  status           UserStatus @default(ACTIVE)
+  tokenVersion     Int        @default(0)
+  lastLoginAt      DateTime?
+  createdAt        DateTime   @default(now())
+  updatedAt        DateTime   @updatedAt
+
+  business Business?
+  tokens   AuthToken[]
+
+  @@index([mobile])
+}
+
+model AuthToken {
+  id        String    @id @default(uuid())
+  userId    String
+  type      String // EMAIL_VERIFY | MOBILE_VERIFY | PASSWORD_RESET
+  tokenHash String
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, type])
+  @@index([expiresAt])
+}
+
+model Business {
+  id                  String   @id @default(uuid())
+  userId              String   @unique
+  name                String
+  businessType        String?
+  category            String?
+  description         String?
+  logoPath            String?
+  stampPath           String?
+  signaturePath       String?
+  contactPerson       String?
+  email               String?
+  mobile              String?
+  alternateMobile     String?
+  website             String?
+  addressLine1        String?
+  addressLine2        String?
+  country             String   @default("India")
+  city                String?
+  state               String?
+  stateCode           String?  @db.VarChar(2)
+  pincode             String?
+  gstRegistered       Boolean  @default(false)
+  gstin               String?
+  pan                 String?
+  gstState            String?
+  registrationType    String? // REGULAR | COMPOSITION | UNREGISTERED
+  bankName            String?
+  accountHolder       String?
+  accountNumber       String?
+  ifsc                String?
+  bankBranch          String?
+  upiId               String?
+  signatoryName       String?
+  currency            String   @default("INR")
+  quotationPrefix     String   @default("QT")
+  quotationNumberFormat String @default("YEAR") // YEAR (QT-2026-0001) | FY (QT/2026-27/00001) | PLAIN (QT-0001)
+  quotationNumberPadding Int   @default(4)
+  defaultValidityDays Int      @default(15)
+  defaultTaxMode      TaxType  @default(INTRA_STATE)
+  defaultTerms        String?
+  defaultNotes        String?
+  paymentTerms        String?
+  deliveryTimeline    String?
+  warranty            String?
+  thankYouMessage     String?
+  defaultPdfLanguage  String   @default("EN") // EN | HI
+  defaultTemplate     String   @default("classic") // classic | modern | minimal
+  brandColor          String   @default("#2163D9")
+  logoPosition        String   @default("left") // left | center | right
+  showGst             Boolean  @default(true)
+  showBank            Boolean  @default(true)
+  showSignature       Boolean  @default(true)
+  showStamp           Boolean  @default(true)
+  showDescriptions    Boolean  @default(true)
+  pdfFooter           String?
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  user       User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  customers  Customer[]
+  categories ProductCategory[]
+  products   Product[]
+  quotations Quotation[]
+  templates  QuotationTemplate[]
+
+  @@index([name])
+}
+
+/// Reusable PDF presets. A quotation stores either a built-in key
+/// (classic/modern/minimal) or one of these template ids.
+model QuotationTemplate {
+  id               String   @id @default(uuid())
+  businessId       String
+  name             String
+  description      String?
+  baseTemplate     String   @default("classic") // classic | modern | minimal
+  brandColor       String   @default("#2163D9")
+  logoPosition     String   @default("left") // left | center | right
+  showGst          Boolean  @default(true)
+  showBank         Boolean  @default(true)
+  showSignature    Boolean  @default(true)
+  showStamp        Boolean  @default(true)
+  showDescriptions Boolean  @default(true)
+  showQr           Boolean  @default(true)
+  showWatermark    Boolean  @default(false)
+  watermarkText    String?
+  footerText       String?
+  isDefault        Boolean  @default(false)
+  isActive         Boolean  @default(true)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@index([businessId])
+  @@index([businessId, isActive])
+}
+
 // ───────────── Settings / company ─────────────
 
 model CompanyProfile {
@@ -118,33 +266,43 @@ model CompanyProfile {
 }
 
 model AppSettings {
-  id               String   @id @default(uuid())
-  currency         String   @default("INR")
-  gstEnabled       Boolean  @default(true)
-  theme            String   @default("light")
-  decimalPrecision Int      @default(2)
-  invoiceFooter    String?
-  useFinancialYear Boolean  @default(true)
-  fyStartMonth     Int      @default(4)
-  prefixes         Json? // e.g. { "QUOTATION": "QT", "INVOICE": "INV" }
-  autoBackup       Boolean  @default(false)
-  backupFrequency  String?
+  id                String   @id @default(uuid())
+  currency          String   @default("INR")
+  gstEnabled        Boolean  @default(true)
+  theme             String   @default("light")
+  decimalPrecision  Int      @default(2)
+  invoiceFooter     String?
+  useFinancialYear  Boolean  @default(true)
+  fyStartMonth      Int      @default(4)
+  prefixes          Json? // e.g. { "QUOTATION": "QT", "INVOICE": "INV" }
+  autoBackup        Boolean  @default(false)
+  backupFrequency   String?
   // AI assistant (optional). Without a key the app falls back to built-in
   // rule-based drafts, so every AI button keeps working offline.
-  aiApiKey         String?
-  aiBaseUrl        String? // OpenAI-compatible base, e.g. https://api.openai.com/v1
-  aiModel          String?
-  aiLanguage       String   @default("EN") // EN | HINGLISH
+  aiApiKey          String?
+  aiBaseUrl         String? // OpenAI-compatible base, e.g. https://api.openai.com/v1
+  aiModel           String?
+  aiLanguage        String   @default("EN") // EN | HINGLISH
+  // Outgoing email (quotation PDF delivery). Empty values fall back to the
+  // SMTP_* environment variables, so a deployment can be configured either way.
+  smtpHost          String?
+  smtpPort          Int?
+  smtpSecure        Boolean  @default(false)
+  smtpUser          String?
+  smtpPass          String?
+  smtpFromName      String?
+  smtpFromEmail     String?
   // Owner account (settable from the UI). Falls back to OWNER_* env vars
   // when null, so a fresh deployment still boots with credentials.
-  ownerEmail       String?
+  ownerEmail        String?
   ownerPasswordHash String?
-  createdAt        DateTime @default(now())
-  updatedAt        DateTime @updatedAt
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
 }
 
 model DocumentSequence {
   id            String   @id @default(uuid())
+  businessId    String
   docType       DocType
   financialYear String // "ALL" when financial-year numbering is off, else e.g. "2026-27"
   prefix        String
@@ -152,32 +310,37 @@ model DocumentSequence {
   padding       Int      @default(5)
   updatedAt     DateTime @updatedAt
 
-  @@unique([docType, financialYear])
+  @@unique([businessId, docType, financialYear])
+  @@index([businessId])
 }
 
 // ───────────── Masters ─────────────
 
 model Customer {
-  id              String       @id @default(uuid())
+  id              String                @id @default(uuid())
+  businessId      String
   name            String
   contactPerson   String?
   mobile          String?
   alternateMobile String?
-  customerType    CustomerType @default(B2C)
+  customerType    CustomerType          @default(B2C)
   email           String?
+  gstRegistered   GstRegistrationStatus @default(UNKNOWN)
   gstin           String?
   billingAddress  String?
   shippingAddress String?
+  country         String                @default("India")
   state           String?
-  stateCode       String?   @db.VarChar(2)
+  stateCode       String?               @db.VarChar(2)
   city            String?
   pincode         String?
   notes           String?
-  openingBalance  Decimal   @default(0) @db.Decimal(14, 2)
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
+  openingBalance  Decimal               @default(0) @db.Decimal(14, 2)
+  createdAt       DateTime              @default(now())
+  updatedAt       DateTime              @updatedAt
   deletedAt       DateTime?
 
+  business     Business             @relation(fields: [businessId], references: [id])
   quotations   Quotation[]
   invoices     Invoice[]
   proformas    ProformaInvoice[]
@@ -186,6 +349,7 @@ model Customer {
   creditNotes  CreditNote[]
   transactions PaymentTransaction[]
 
+  @@index([businessId])
   @@index([name])
   @@index([mobile])
   @@index([deletedAt])
@@ -217,19 +381,25 @@ model Supplier {
 }
 
 model ProductCategory {
-  id        String    @id @default(uuid())
-  name      String    @unique
-  createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
-  deletedAt DateTime?
+  id         String    @id @default(uuid())
+  businessId String
+  name       String
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+  deletedAt  DateTime?
 
+  business Business  @relation(fields: [businessId], references: [id])
   products Product[]
+
+  @@unique([businessId, name])
+  @@index([businessId])
 }
 
 model Product {
   id            String    @id @default(uuid())
+  businessId    String
   name          String
-  sku           String?   @unique
+  sku           String?
   categoryId    String?
   hsnSac        String?
   unit          String    @default("NOS")
@@ -239,10 +409,12 @@ model Product {
   description   String?
   imagePath     String?
   isService     Boolean   @default(false)
+  isActive      Boolean   @default(true)
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
   deletedAt     DateTime?
 
+  business Business         @relation(fields: [businessId], references: [id])
   category ProductCategory? @relation(fields: [categoryId], references: [id])
 
   quotationItems QuotationItem[]
@@ -251,6 +423,8 @@ model Product {
   poItems        PurchaseOrderItem[]
   deliveryItems  DeliveryNoteItem[]
 
+  @@unique([businessId, sku])
+  @@index([businessId])
   @@index([name])
   @@index([categoryId])
   @@index([deletedAt])
@@ -261,38 +435,58 @@ model Product {
 // historical documents never change when the master record is edited.
 
 model Quotation {
-  id               String          @id @default(uuid())
-  number           String          @unique
-  customerId       String
-  date             DateTime        @default(now())
-  validUntil       DateTime?
-  status           QuotationStatus @default(DRAFT)
-  taxType          TaxType         @default(INTRA_STATE)
-  pricesIncludeTax Boolean         @default(false)
-  subtotal         Decimal         @default(0) @db.Decimal(14, 2)
-  discountTotal    Decimal         @default(0) @db.Decimal(14, 2)
-  taxableTotal     Decimal         @default(0) @db.Decimal(14, 2)
-  cgstTotal        Decimal         @default(0) @db.Decimal(14, 2)
-  sgstTotal        Decimal         @default(0) @db.Decimal(14, 2)
-  igstTotal        Decimal         @default(0) @db.Decimal(14, 2)
-  freight          Decimal         @default(0) @db.Decimal(14, 2)
-  roundOff         Decimal         @default(0) @db.Decimal(14, 2)
-  grandTotal       Decimal         @default(0) @db.Decimal(14, 2)
-  notes            String?
-  terms            String?
-  customerSnapshot Json
-  companySnapshot  Json
-  publicToken      String?         @unique
-  respondedAt      DateTime?
-  convertedToType  DocType?
-  convertedToId    String?
-  createdAt        DateTime        @default(now())
-  updatedAt        DateTime        @updatedAt
-  deletedAt        DateTime?
+  id                     String          @id @default(uuid())
+  businessId             String
+  number                 String          @unique
+  customerId             String
+  date                   DateTime        @default(now())
+  validUntil             DateTime?
+  status                 QuotationStatus @default(DRAFT)
+  taxType                TaxType         @default(INTRA_STATE)
+  pricesIncludeTax       Boolean         @default(false)
+  subject                String?
+  projectName            String?
+  referenceNumber        String?
+  subtotal               Decimal         @default(0) @db.Decimal(14, 2)
+  discountTotal          Decimal         @default(0) @db.Decimal(14, 2)
+  overallDiscountType    String          @default("NONE") // NONE | PERCENT | AMOUNT
+  overallDiscountValue   Decimal         @default(0) @db.Decimal(14, 2)
+  overallDiscountTotal   Decimal         @default(0) @db.Decimal(14, 2)
+  taxableTotal           Decimal         @default(0) @db.Decimal(14, 2)
+  cgstTotal              Decimal         @default(0) @db.Decimal(14, 2)
+  sgstTotal              Decimal         @default(0) @db.Decimal(14, 2)
+  igstTotal              Decimal         @default(0) @db.Decimal(14, 2)
+  freight                Decimal         @default(0) @db.Decimal(14, 2)
+  chargesTotal           Decimal         @default(0) @db.Decimal(14, 2)
+  chargesTaxTotal        Decimal         @default(0) @db.Decimal(14, 2)
+  roundOff               Decimal         @default(0) @db.Decimal(14, 2)
+  grandTotal             Decimal         @default(0) @db.Decimal(14, 2)
+  notes                  String?
+  terms                  String?
+  paymentTerms           String?
+  deliveryTimeline       String?
+  warranty               String?
+  additionalInstructions String?
+  pdfLanguage            String          @default("EN") // EN | HI
+  template               String          @default("classic") // classic | modern | minimal
+  revisionNumber         Int             @default(0)
+  customerSnapshot       Json
+  companySnapshot        Json
+  publicToken            String?         @unique
+  respondedAt            DateTime?
+  convertedToType        DocType?
+  convertedToId          String?
+  createdAt              DateTime        @default(now())
+  updatedAt              DateTime        @updatedAt
+  deletedAt              DateTime?
 
-  customer Customer        @relation(fields: [customerId], references: [id])
-  items    QuotationItem[]
+  business  Business            @relation(fields: [businessId], references: [id])
+  customer  Customer            @relation(fields: [customerId], references: [id])
+  items     QuotationItem[]
+  charges   QuotationCharge[]
+  revisions QuotationRevision[]
 
+  @@index([businessId])
   @@index([customerId])
   @@index([status])
   @@index([date])
@@ -300,31 +494,69 @@ model Quotation {
 }
 
 model QuotationItem {
-  id          String   @id @default(uuid())
-  quotationId String
-  productId   String?
-  position    Int      @default(0)
-  name        String
-  description String?
-  hsnSac      String?
-  unit        String   @default("NOS")
-  quantity    Decimal  @db.Decimal(14, 3)
-  rate        Decimal  @db.Decimal(14, 2)
-  discountPct Decimal  @default(0) @db.Decimal(5, 2)
-  discountAmt Decimal  @default(0) @db.Decimal(14, 2)
-  gstRate     Decimal  @default(0) @db.Decimal(5, 2)
-  taxable     Decimal  @db.Decimal(14, 2)
-  cgst        Decimal  @default(0) @db.Decimal(14, 2)
-  sgst        Decimal  @default(0) @db.Decimal(14, 2)
-  igst        Decimal  @default(0) @db.Decimal(14, 2)
-  total       Decimal  @db.Decimal(14, 2)
-  createdAt   DateTime @default(now())
+  id                 String   @id @default(uuid())
+  quotationId        String
+  productId          String?
+  position           Int      @default(0)
+  name               String
+  description        String?
+  hsnSac             String?
+  unit               String   @default("NOS")
+  quantity           Decimal  @db.Decimal(14, 3)
+  rate               Decimal  @db.Decimal(14, 2)
+  discountPct        Decimal  @default(0) @db.Decimal(5, 2)
+  discountAmt        Decimal  @default(0) @db.Decimal(14, 2)
+  overallDiscountAmt Decimal  @default(0) @db.Decimal(14, 2)
+  gstRate            Decimal  @default(0) @db.Decimal(5, 2)
+  taxable            Decimal  @db.Decimal(14, 2)
+  cgst               Decimal  @default(0) @db.Decimal(14, 2)
+  sgst               Decimal  @default(0) @db.Decimal(14, 2)
+  igst               Decimal  @default(0) @db.Decimal(14, 2)
+  total              Decimal  @db.Decimal(14, 2)
+  isOptional         Boolean  @default(false)
+  includeInTotal     Boolean  @default(true)
+  createdAt          DateTime @default(now())
 
   quotation Quotation @relation(fields: [quotationId], references: [id], onDelete: Cascade)
   product   Product?  @relation(fields: [productId], references: [id])
 
   @@index([quotationId])
   @@index([productId])
+}
+
+model QuotationCharge {
+  id          String   @id @default(uuid())
+  quotationId String
+  position    Int      @default(0)
+  name        String
+  amount      Decimal  @db.Decimal(14, 2)
+  isTaxable   Boolean  @default(false)
+  gstRate     Decimal  @default(0) @db.Decimal(5, 2)
+  cgst        Decimal  @default(0) @db.Decimal(14, 2)
+  sgst        Decimal  @default(0) @db.Decimal(14, 2)
+  igst        Decimal  @default(0) @db.Decimal(14, 2)
+  taxAmount   Decimal  @default(0) @db.Decimal(14, 2)
+  total       Decimal  @db.Decimal(14, 2)
+  createdAt   DateTime @default(now())
+
+  quotation Quotation @relation(fields: [quotationId], references: [id], onDelete: Cascade)
+
+  @@index([quotationId])
+}
+
+model QuotationRevision {
+  id             String   @id @default(uuid())
+  quotationId    String
+  revisionNumber Int
+  summary        String?
+  changedBy      String?
+  data           Json
+  changedAt      DateTime @default(now())
+
+  quotation Quotation @relation(fields: [quotationId], references: [id], onDelete: Cascade)
+
+  @@unique([quotationId, revisionNumber])
+  @@index([quotationId])
 }
 
 // ───────────── Invoice ─────────────
@@ -408,32 +640,32 @@ model InvoiceItem {
 // ───────────── Proforma ─────────────
 
 model ProformaInvoice {
-  id               String         @id @default(uuid())
-  number           String         @unique
-  customerId       String
-  quotationId      String?
-  date             DateTime       @default(now())
-  validUntil       DateTime?
-  status           ProformaStatus @default(DRAFT)
-  taxType          TaxType        @default(INTRA_STATE)
-  pricesIncludeTax Boolean        @default(false)
-  subtotal         Decimal        @default(0) @db.Decimal(14, 2)
-  discountTotal    Decimal        @default(0) @db.Decimal(14, 2)
-  taxableTotal     Decimal        @default(0) @db.Decimal(14, 2)
-  cgstTotal        Decimal        @default(0) @db.Decimal(14, 2)
-  sgstTotal        Decimal        @default(0) @db.Decimal(14, 2)
-  igstTotal        Decimal        @default(0) @db.Decimal(14, 2)
-  freight          Decimal        @default(0) @db.Decimal(14, 2)
-  roundOff         Decimal        @default(0) @db.Decimal(14, 2)
-  grandTotal       Decimal        @default(0) @db.Decimal(14, 2)
-  notes            String?
-  terms            String?
-  customerSnapshot Json
-  companySnapshot  Json
+  id                 String         @id @default(uuid())
+  number             String         @unique
+  customerId         String
+  quotationId        String?
+  date               DateTime       @default(now())
+  validUntil         DateTime?
+  status             ProformaStatus @default(DRAFT)
+  taxType            TaxType        @default(INTRA_STATE)
+  pricesIncludeTax   Boolean        @default(false)
+  subtotal           Decimal        @default(0) @db.Decimal(14, 2)
+  discountTotal      Decimal        @default(0) @db.Decimal(14, 2)
+  taxableTotal       Decimal        @default(0) @db.Decimal(14, 2)
+  cgstTotal          Decimal        @default(0) @db.Decimal(14, 2)
+  sgstTotal          Decimal        @default(0) @db.Decimal(14, 2)
+  igstTotal          Decimal        @default(0) @db.Decimal(14, 2)
+  freight            Decimal        @default(0) @db.Decimal(14, 2)
+  roundOff           Decimal        @default(0) @db.Decimal(14, 2)
+  grandTotal         Decimal        @default(0) @db.Decimal(14, 2)
+  notes              String?
+  terms              String?
+  customerSnapshot   Json
+  companySnapshot    Json
   convertedInvoiceId String?
-  createdAt        DateTime       @default(now())
-  updatedAt        DateTime       @updatedAt
-  deletedAt        DateTime?
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+  deletedAt          DateTime?
 
   customer Customer              @relation(fields: [customerId], references: [id])
   items    ProformaInvoiceItem[]
@@ -538,21 +770,21 @@ model PurchaseOrderItem {
 // ───────────── Delivery notes ─────────────
 
 model DeliveryNote {
-  id               String    @id @default(uuid())
-  number           String    @unique
-  customerId       String
-  invoiceId        String?
-  date             DateTime  @default(now())
-  transportDetails String?
-  vehicleNumber    String?
-  receiverName     String?
+  id                    String    @id @default(uuid())
+  number                String    @unique
+  customerId            String
+  invoiceId             String?
+  date                  DateTime  @default(now())
+  transportDetails      String?
+  vehicleNumber         String?
+  receiverName          String?
   receiverSignaturePath String?
-  remarks          String?
-  customerSnapshot Json
-  companySnapshot  Json
-  createdAt        DateTime  @default(now())
-  updatedAt        DateTime  @updatedAt
-  deletedAt        DateTime?
+  remarks               String?
+  customerSnapshot      Json
+  companySnapshot       Json
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+  deletedAt             DateTime?
 
   customer Customer           @relation(fields: [customerId], references: [id])
   invoice  Invoice?           @relation(fields: [invoiceId], references: [id])
@@ -602,8 +834,8 @@ model PaymentReceipt {
   updatedAt        DateTime    @updatedAt
   deletedAt        DateTime?
 
-  customer    Customer             @relation(fields: [customerId], references: [id])
-  allocations PaymentAllocation[]
+  customer     Customer             @relation(fields: [customerId], references: [id])
+  allocations  PaymentAllocation[]
   transactions PaymentTransaction[]
 
   @@index([customerId])
@@ -753,19 +985,19 @@ model DebitNoteItem {
 // ───────────── Expenses / misc ─────────────
 
 model Expense {
-  id          String      @id @default(uuid())
-  date        DateTime    @default(now())
-  category    String
-  description String?
-  amount      Decimal     @db.Decimal(14, 2)
-  gstAmount   Decimal     @default(0) @db.Decimal(14, 2)
-  mode        PaymentMode @default(CASH)
-  supplierId  String?
-  reference   String?
+  id             String      @id @default(uuid())
+  date           DateTime    @default(now())
+  category       String
+  description    String?
+  amount         Decimal     @db.Decimal(14, 2)
+  gstAmount      Decimal     @default(0) @db.Decimal(14, 2)
+  mode           PaymentMode @default(CASH)
+  supplierId     String?
+  reference      String?
   attachmentPath String?
-  createdAt   DateTime    @default(now())
-  updatedAt   DateTime    @updatedAt
-  deletedAt   DateTime?
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+  deletedAt      DateTime?
 
   supplier Supplier? @relation(fields: [supplierId], references: [id])
 
@@ -775,15 +1007,17 @@ model Expense {
 }
 
 model Notification {
-  id        String           @id @default(uuid())
-  type      NotificationType
-  title     String
-  message   String?
-  refType   DocType?
-  refId     String?
-  readAt    DateTime?
-  createdAt DateTime         @default(now())
+  id         String           @id @default(uuid())
+  businessId String?
+  type       NotificationType
+  title      String
+  message    String?
+  refType    DocType?
+  refId      String?
+  readAt     DateTime?
+  createdAt  DateTime         @default(now())
 
+  @@index([businessId])
   @@index([readAt])
   @@index([createdAt])
 }
@@ -802,16 +1036,16 @@ model DocumentAttachment {
 }
 
 model AuditLog {
-  id         String   @id @default(uuid())
-  action     String // CREATE | UPDATE | DELETE | CONVERT | PAYMENT | LOGIN ...
-  entity     String
-  entityId   String?
-  summary    String?
-  before     Json?
-  after      Json?
-  ip         String?
-  userAgent  String?
-  createdAt  DateTime @default(now())
+  id        String   @id @default(uuid())
+  action    String // CREATE | UPDATE | DELETE | CONVERT | PAYMENT | LOGIN ...
+  entity    String
+  entityId  String?
+  summary   String?
+  before    Json?
+  after     Json?
+  ip        String?
+  userAgent String?
+  createdAt DateTime @default(now())
 
   @@index([entity, entityId])
   @@index([createdAt])

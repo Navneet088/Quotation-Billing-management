@@ -20,6 +20,12 @@ export interface DocumentItem {
   sgst: string | number;
   igst: string | number;
   total: string | number;
+  /** Portion of the document-level overall discount allocated to this line. */
+  overallDiscountAmt?: string | number;
+  /** Optional lines are printed on the quotation but excluded from the payable total. */
+  isOptional?: boolean;
+  /** Optional lines can be pulled into the total when the customer selects them. */
+  includeInTotal?: boolean;
 }
 
 /** Prisma Decimal instances arrive through JSON as strings; Number() them at the edge. */
@@ -36,6 +42,7 @@ export interface Customer {
   mobile?: string | null;
   email?: string | null;
   gstin?: string | null;
+  gstRegistered?: 'YES' | 'NO' | 'UNKNOWN';
   customerType?: string;
   billingAddress?: string | null;
   shippingAddress?: string | null;
@@ -43,11 +50,14 @@ export interface Customer {
   stateCode?: string | null;
   city?: string | null;
   pincode?: string | null;
+  country?: string | null;
+  isActive?: boolean;
 }
 
 export interface CustomerSnapshot {
   name?: string | null;
   gstin?: string | null;
+  gstRegistered?: 'YES' | 'NO' | 'UNKNOWN';
   address?: string | null;
   shippingAddress?: string | null;
   mobile?: string | null;
@@ -55,6 +65,7 @@ export interface CustomerSnapshot {
   state?: string | null;
   city?: string | null;
   pincode?: string | null;
+  country?: string | null;
 }
 
 export interface CompanySnapshot {
@@ -66,16 +77,60 @@ export interface CompanySnapshot {
   state?: string | null;
   stateCode?: string | null;
   pincode?: string | null;
+  country?: string | null;
   mobile?: string | null;
   email?: string | null;
   website?: string | null;
   bankName?: string | null;
+  accountHolder?: string | null;
+  bankBranch?: string | null;
   accountNumber?: string | null;
   ifsc?: string | null;
   upiId?: string | null;
   logoPath?: string | null;
   signaturePath?: string | null;
+  stampPath?: string | null;
   termsConditions?: string | null;
+  brandColor?: string | null;
+  logoPosition?: string | null;
+  showGst?: boolean | null;
+  showBank?: boolean | null;
+  showSignature?: boolean | null;
+  showStamp?: boolean | null;
+  showDescriptions?: boolean | null;
+  pdfFooter?: string | null;
+  signatoryName?: string | null;
+  thankYouMessage?: string | null;
+  defaultTemplate?: string | null;
+  defaultPdfLanguage?: string | null;
+  defaultTaxMode?: string | null;
+  defaultValidityDays?: number | null;
+}
+
+export type OverallDiscountType = 'NONE' | 'PERCENT' | 'AMOUNT';
+export type PdfLanguage = 'EN' | 'HI';
+export type PdfTemplate = 'classic' | 'modern' | 'minimal';
+
+export interface QuotationCharge {
+  id?: string;
+  name: string;
+  amount: string | number;
+  isTaxable: boolean;
+  gstRate: string | number;
+  cgst?: string | number;
+  sgst?: string | number;
+  igst?: string | number;
+  taxAmount?: string | number;
+  total?: string | number;
+}
+
+export interface QuotationRevision {
+  id: string;
+  revisionNumber: number;
+  summary?: string | null;
+  changedBy?: string | null;
+  changedAt: string;
+  data?: unknown;
 }
 
 export interface Invoice {
@@ -152,17 +207,32 @@ export interface Quotation {
   status: 'DRAFT' | 'SENT' | 'ACCEPTED' | 'REJECTED' | 'EXPIRED' | 'CONVERTED';
   taxType: TaxType;
   pricesIncludeTax: boolean;
+  subject?: string | null;
+  projectName?: string | null;
+  referenceNumber?: string | null;
   subtotal: string;
   discountTotal: string;
+  overallDiscountType: OverallDiscountType;
+  overallDiscountValue: string;
+  overallDiscountTotal: string;
   taxableTotal: string;
   cgstTotal: string;
   sgstTotal: string;
   igstTotal: string;
   freight: string;
+  chargesTotal: string;
+  chargesTaxTotal: string;
   roundOff: string;
   grandTotal: string;
   notes?: string | null;
   terms?: string | null;
+  paymentTerms?: string | null;
+  deliveryTimeline?: string | null;
+  warranty?: string | null;
+  additionalInstructions?: string | null;
+  pdfLanguage: PdfLanguage;
+  template: PdfTemplate | string;
+  revisionNumber: number;
   customerSnapshot: CustomerSnapshot;
   companySnapshot: CompanySnapshot;
   publicToken?: string | null;
@@ -173,6 +243,9 @@ export interface Quotation {
   updatedAt: string;
   customer?: { id: string; name: string } | null;
   items: DocumentItem[];
+  charges?: QuotationCharge[];
+  revisions?: QuotationRevision[];
+  _count?: { revisions: number };
 }
 
 export interface ProductLite {
@@ -184,6 +257,7 @@ export interface ProductLite {
   gstRate: string;
   sellingPrice: string;
   isService?: boolean;
+  isActive?: boolean;
   description?: string | null;
 }
 

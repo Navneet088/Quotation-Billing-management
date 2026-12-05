@@ -1,11 +1,12 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '../config/prisma';
+import { currentBusinessId } from '../config/tenant';
 import { ListQuery, skipTake } from '../utils/pagination';
 
 const ACTIVE_INVOICE_STATUSES: Prisma.EnumInvoiceStatusFilter['in'] = ['UNPAID', 'PARTIALLY_PAID', 'OVERDUE'];
 
-function buildWhere(q: ListQuery): Prisma.CustomerWhereInput {
-  const where: Prisma.CustomerWhereInput = { deletedAt: null };
+function buildWhere(q: ListQuery, businessId: string): Prisma.CustomerWhereInput {
+  const where: Prisma.CustomerWhereInput = { businessId, deletedAt: null };
   if (q.q) {
     where.OR = [
       { name: { contains: q.q, mode: 'insensitive' } },
@@ -18,8 +19,8 @@ function buildWhere(q: ListQuery): Prisma.CustomerWhereInput {
   return where;
 }
 
-export async function list(q: ListQuery) {
-  const where = buildWhere(q);
+export async function list(q: ListQuery, businessId = currentBusinessId()) {
+  const where = buildWhere(q, businessId);
   const orderBy: Prisma.CustomerOrderByWithRelationInput =
     q.sort === 'name' ? { name: q.order } : q.sort === 'name_desc' ? { name: 'desc' } : { createdAt: q.order };
 
@@ -47,8 +48,8 @@ export async function list(q: ListQuery) {
   }));
 }
 
-export async function getById(id: string) {
-  const customer = await prisma.customer.findFirst({ where: { id, deletedAt: null } });
+export async function getById(id: string, businessId = currentBusinessId()) {
+  const customer = await prisma.customer.findFirst({ where: { id, businessId, deletedAt: null } });
   if (!customer) return null;
 
   const [invoiceAgg, receiptAgg, quotations, invoices, receipts, creditNotes, transactions] = await prisma.$transaction([
@@ -58,7 +59,7 @@ export async function getById(id: string) {
     }),
     prisma.paymentReceipt.aggregate({ where: { customerId: id, deletedAt: null }, _sum: { amount: true } }),
     prisma.quotation.findMany({
-      where: { customerId: id, deletedAt: null },
+      where: { customerId: id, businessId, deletedAt: null },
       orderBy: { date: 'desc' },
       take: 10,
       select: { id: true, number: true, date: true, validUntil: true, status: true, grandTotal: true },
@@ -93,6 +94,7 @@ export async function getById(id: string) {
       invoiced: grandTotal,
       received: receiptAgg._sum.amount ?? 0,
       outstanding: invoiceAgg._sum.balanceDue ?? 0,
+      paid,
     },
     recent: { quotations, invoices, receipts, creditNotes },
     ledger: transactions,

@@ -1,262 +1,274 @@
 <div align="center">
 
-# 🧾 Quotation & Billing Management System
+# 🧾 Quotation Maker
 
-**A complete quotation, invoicing and accounting app for a single business owner.**
-Quotations · Invoices · Proformas · Purchase Orders · Delivery Notes · Receipts · Credit/Debit Notes · Expenses · Reports · PDF · Offline PWA
-
-[![Live Demo](https://img.shields.io/badge/Live%20Demo-Vercel-000000?style=for-the-badge&logo=vercel&logoColor=white)](https://quotation-management-lovat.vercel.app/)
+**A focused quotation studio for a single business owner — SRD v2 (V1).**
+Quotations · GST / Non-GST · Branded A4 PDFs · Public share links · Email delivery · Reports
 
 ![React](https://img.shields.io/badge/React-Vite-61DAFB?logo=react&logoColor=black)
 ![Express](https://img.shields.io/badge/Express-API-000000?logo=express&logoColor=white)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-14%2B-4169E1?logo=postgresql&logoColor=white)
 ![Prisma](https://img.shields.io/badge/Prisma-ORM-2D3748?logo=prisma&logoColor=white)
-![Supabase](https://img.shields.io/badge/Supabase-Storage%20%26%20DB-3ECF8E?logo=supabase&logoColor=white)
-![PWA](https://img.shields.io/badge/PWA-Offline%20Ready-5A0FC8?logo=pwa&logoColor=white)
-![Status](https://img.shields.io/badge/Status-All%20phases%20complete-success)
-
-### 🔗 [**Open the live app → quotation-management-lovat.vercel.app**](https://quotation-management-lovat.vercel.app/)
+![Tests](https://img.shields.io/badge/tests-40%2F40-success)
+![Status](https://img.shields.io/badge/status-V1%20complete-success)
 
 </div>
 
 ---
 
-## 📑 Table of Contents
+## 📑 Contents
 
 - [Overview](#-overview)
-- [Tech Stack](#-tech-stack)
-- [Quick Start](#-quick-start)
-- [Feature Map](#-feature-map)
-- [AI Assistant (optional)](#-ai-assistant-optional)
+- [Tech stack](#-tech-stack)
+- [Quick start](#-quick-start)
+- [Environment variables](#-environment-variables)
+- [Feature map (V1)](#-feature-map-v1)
+- [Calculation engine](#-calculation-engine)
+- [PDF templates](#-pdf-templates)
+- [Email delivery (SMTP)](#-email-delivery-smtp)
+- [Reports & GST](#-reports--gst)
+- [Scope guardrails](#-scope-guardrails)
+- [Verification checklist](#-verification-checklist)
+- [Documentation](#-documentation)
 - [Deployment](#-deployment)
-  - [Frontend on Vercel](#-frontend-on-vercel)
-  - [Backend + Database](#-backend--database)
-  - [Docker](#-docker)
-  - [Using multiple devices](#-using-multiple-devices)
-- [Environment Variables](#-environment-variables)
-- [Verification Checklist](#-verification-checklist)
-- [Design Notes](#-design-notes)
 
 ---
 
 ## ✨ Overview
 
-A single-owner business app that covers the full sales-to-cash cycle: build a quotation, convert it to a proforma or invoice, record payments, issue credit/debit notes, track expenses, and see everything in live reports — with GST-aware calculations, A4 PDFs and an installable offline-capable PWA.
+Quotation Maker is the V1 slice of the wider billing suite: **one owner, one business, quotations only**. The owner sets up a business profile, saves clients and products/services, builds GST or Non-GST quotations with discounts, optional items and charges, and shares branded A4 PDFs by public link, WhatsApp, mailto or SMTP email.
 
-**Status:** ✅ All phases complete — masters (customers, suppliers, products), quotation builder, invoices & payments, PO/PI/DN, credit/debit notes & expenses, reports & global search, settings persistence, backup/restore, PWA shell, and an integration test suite.
+Everything else from the old suite (invoices, proforma, purchase orders, delivery notes, receipts, credit/debit notes, suppliers, expenses, client portal, team login, multi-currency) is **hidden behind feature flags** in `frontend/src/config/features.ts` and left in the codebase for later — it is not part of V1.
 
 ---
 
-## 🧰 Tech Stack
+## 🧰 Tech stack
 
 | Layer | Technology |
 |-------|------------|
-| Frontend | React + Vite, code-split lazy routes, Recharts, Workbox PWA |
-| Backend | Node.js 20+, Express, JWT auth (optional) |
-| Database | PostgreSQL 14+ (tested on 18) via Prisma |
-| Money | `Decimal(14,2)` in PostgreSQL + `decimal.js` — no floats |
-| Storage | Local disk or Supabase Storage (chosen by env) |
-| Hosting | **Vercel** (frontend) · Docker / any Node host (API) · Supabase (DB + files) |
+| Frontend | React 18 + Vite, TypeScript, Tailwind CSS, Radix primitives, Recharts, Lucide |
+| Backend | Node.js 20+, Express, Zod validation, JWT auth (optional single owner) |
+| Database | PostgreSQL 14+ via Prisma (`Decimal(14,2)` money columns) |
+| Money | `decimal.js` on the client, Prisma Decimal on the server — no floats |
+| PDF | PDFKit server-side, Noto Sans Devanagari embedded for Hindi |
+| Email | Nodemailer (settings table, with `SMTP_*` env fallback) |
+| Files | Local disk or Supabase Storage (`storage.service.ts`) |
+| PWA | Workbox service worker + offline mutation queue |
 
 ---
 
-## 🚀 Quick Start
+## 🚀 Quick start
 
 **Requirements:** Node 20+, PostgreSQL 14+
 
 ```bash
-cp .env.example backend/.env        # edit DATABASE_URL
-npm install                         # installs both workspaces
+# 1. install both workspaces
+npm install
+
+# 2. configure the backend
+copy .env.example backend/.env     # Windows (macOS/Linux: cp)
+# edit DATABASE_URL and JWT_SECRET
+
+# 3. create the schema
 npm run prisma:generate
-npm run prisma:migrate -- --name init
-npm run dev:backend                 # http://localhost:4000/api/health
-npm run dev:frontend                # http://localhost:5173
-npm test                            # GST engine + money-flow integration tests
+npm run prisma:migrate
+
+# 4. run
+npm run dev:backend                # http://localhost:4000/api/health
+npm run dev:frontend               # http://localhost:5173
 ```
 
----
+Useful commands:
 
-## 🗺️ Feature Map
+```bash
+npm test                           # 40 backend tests (GST, money-flow, AI, storage)
+npm run typecheck --workspace backend
+npm run typecheck --workspace frontend
+npm run build --workspace frontend
+```
 
-| Module | Details |
-|--------|---------|
-| 📊 **Dashboard** | Live aggregation only — today's activity, totals, monthly sales/purchases/collections charts, invoice status mix, recent audit trail. |
-| 🗂️ **Masters** | Customers, suppliers, products & services (with categories), company profile with logo/signature upload. Soft-delete when history exists. |
-| 📝 **Quotations** | Builder with product snapshots, GST auto-split (CGST/SGST vs IGST from company vs party state), public share links, duplicate, convert to invoice/proforma. |
-| 🧾 **Invoices** | Created from quotations/proformas or standalone; `balanceDue` is always live-computed from receipts minus non-deleted credit notes. Status flow `UNPAID → PARTIALLY_PAID → PAID`, `CANCELLED`. |
-| 💰 **Receipts** | Allocates against open invoices (never more than the balance), leftover kept as unallocated advance; cancellation reverses allocations and recomputes invoices. |
-| 📦 **PO / Proforma / Delivery Notes** | Full lifecycle with statuses, cloning (`?fromInvoiceId=` for delivery notes), conversion chains. |
-| ↩️ **Credit / Debit Notes** | Linked credit notes validate against the invoice's live balance and reduce it; archiving a linked note writes a compensating ledger entry instead of deleting history. |
-| 💸 **Expenses** | Multipart form-data with bill attachments (image/PDF) served back on request. |
-| 📈 **Reports** | Sales & collections (KPIs, monthly quoted/invoiced/received, top customers, outstanding list), GST summary by month and rate, expenses by category/month — with date presets and custom range. |
-| 🤖 **AI Summaries** | Plain-language card above every report (growth vs last month, top customer, overdue money, GST split, top spend category) in English or Hinglish, with copy & regenerate. |
-| 🔔 **Payment Reminders** | Dashboard → Needs attention → Draft reminders: polite, editable WhatsApp/SMS drafts for overdue invoices, per-invoice or all at once. |
-| 🔍 **Global Search** | `/search?q=` across customers, suppliers, products, quotations, invoices, receipts, proformas, POs — also via **Ctrl + K**. |
-| 🖨️ **PDF** | A4 PDFs for every document: logo, GST breakdown, amount in words, bank/UPI details, signature space, optional hide-pricing (quantity-only) mode. |
-| ⚙️ **Settings** | Prefixes per document type, financial-year numbering + FY start month, GST toggle, decimals, invoice footer, backup reminders, optional AI config — persisted in PostgreSQL. |
-| 💾 **Backup** | `GET /api/backup/export` (full JSON snapshot) and `POST /api/backup/restore` (single-transaction replace; audit trail preserved). |
-| 📤 **Reports Export** | Every report tab downloads as a formatted Excel workbook (`GET /api/reports/{sales,gst,expenses}/export`). |
-| 📴 **Offline** | Installable PWA: Workbox caches reads (NetworkFirst); offline mutations go to an IndexedDB queue and replay FIFO on reconnect. Server-rejected entries are dropped, network failures keep their place. Sidebar shows the live queued count. |
-| 🔗 **Sharing** | Quotations & invoices share via WhatsApp / Email / Telegram / copy-link. Customers open a public token page — `/public/quotations/:token` (accept/reject) and `/public/invoices/:token` (read-only with live payment status). No login needed. |
-| 🔐 **Auth** | Optional single-owner login: `/api/auth/login` issues a JWT verified on every API route (`AUTH_ENABLED=true`). Login page, stale-token clearing on 401, return-path preserved. Rate-limited. |
+With `AUTH_ENABLED=false` (the default) the app runs as the bootstrapped owner/business, which is convenient for local demos. Set `AUTH_ENABLED=true` and `OWNER_EMAIL` / `OWNER_PASSWORD_HASH` before any hosted deployment.
 
 ---
 
-## 🤖 AI Assistant (optional)
+## 🔧 Environment variables
 
-Both AI features ship with **deterministic templates**, so they work offline and without any account. Adding a provider key only makes the wording more tailored.
+| Variable | Where | Purpose |
+|----------|-------|---------|
+| `DATABASE_URL` | backend | PostgreSQL connection string (URL-encode special characters) |
+| `PORT` | backend | API port, default `4000` |
+| `CORS_ORIGIN` | backend | Comma-separated allowed frontend origins |
+| `AUTH_ENABLED` | backend | `true` requires a JWT on every API route |
+| `JWT_SECRET` / `JWT_EXPIRES_IN` | backend | Login token signing |
+| `OWNER_EMAIL` / `OWNER_PASSWORD_HASH` | backend | Owner credentials for login |
+| `UPLOAD_DIR` / `MAX_UPLOAD_MB` | backend | Local uploads folder and size cap |
+| `SUPABASE_URL` / `SUPABASE_SECRET_KEY` / `SUPABASE_STORAGE_BUCKET` | backend | Optional shared storage |
+| `SMTP_HOST` / `SMTP_PORT` / `SMTP_SECURE` | backend | SMTP fallback when Settings has no host |
+| `SMTP_USER` / `SMTP_PASS` / `SMTP_FROM` | backend | SMTP credentials and `Name <email>` sender |
+| `PUBLIC_APP_URL` | backend | Absolute frontend origin for the PDF "scan to view" QR |
+| `AI_API_KEY` / `AI_BASE_URL` / `AI_MODEL` | backend | Optional AI drafts (in-app settings win) |
+| `VITE_API_URL` | frontend | API base URL, e.g. `https://api.example.com/api` |
 
-**Setup:** Settings → AI assistant → paste an API key, base URL and model, pick the default language, then **Save**. Quick-fill buttons set base URL + model for OpenAI, Groq or Ollama in one click. **Test connection** shows the model and latency.
+Settings saved in the app (including SMTP host/password) win over environment variables. Passwords and API keys are never returned by the API — only `smtpPassSet` / `aiKeySet` booleans.
 
-| Provider | Base URL | Example model |
-|----------|----------|---------------|
-| **Groq** (fast + cheap) | `https://api.groq.com/openai/v1` | `openai/gpt-oss-120b`, `openai/gpt-oss-20b` |
-| OpenAI | `https://api.openai.com/v1` | `gpt-4o-mini` |
-| Ollama (local) | `http://localhost:11434/v1` | `llama3.1` |
-| OpenRouter / Together | any OpenAI-compatible URL | provider's model name |
+---
 
-> **Groq notes:** the `/openai` segment in the URL is required; keys start with `gsk_`. Free tier: 30 req/min, 1,000 req/day, 8K tokens/min. The app automatically uses JSON object mode and low reasoning effort for Groq GPT-OSS models.
+## 🗺️ Feature map (V1)
 
-**Env alternative** (settings saved in the app win): `AI_API_KEY`, `AI_BASE_URL`, `AI_MODEL`.
+| Module | What works |
+|--------|-----------|
+| 📊 **Dashboard** | Greeting, quotation KPIs (total value, draft/sent/accepted/rejected/expired), period filter, quick actions, recent quotations. |
+| 🏢 **Business profile** | Identity, address, GST, bank/UPI, branding uploads (logo, signature, stamp), quotation defaults and PDF defaults. |
+| 👥 **Clients** | Search, GST fields, add/edit drawer, client-wise quotation history, safe delete (history stays intact). |
+| 📦 **Products & services** | Catalogue with HSN/SAC, unit, rate, GST rate, active/inactive toggle. |
+| 📝 **Quotation builder** | Two-pane live A4 preview, catalogue/custom lines, qty/unit/rate, line discount, overall discount, optional items, configurable charges, notes/terms/payment/delivery/warranty, subject/project/reference. |
+| 🔢 **Numbering** | Transactional unique numbers; `QT-2026-0001` (default), `QT/2026-27/00001` (FY) or `QT-0001` (plain), configurable prefix/padding. |
+| 🧾 **GST / Non-GST** | CGST+SGST vs IGST from place of supply, GST-inclusive back-calculation, per-line and charge tax, round-off at the end only. |
+| 🕘 **Revisions** | Editing an issued quotation writes a numbered snapshot; restore any revision. Duplicate creates a new number. |
+| 🖨️ **PDF** | Classic / Modern / Minimal layouts, custom template presets, brand colour, logo position, toggles, stamp/signature, UPI QR + public-link QR, optional watermark, EN/HI labels. |
+| 🔗 **Sharing** | Public token page (view-only), WhatsApp, Telegram, mailto, copy link. Online accept/reject is out of scope. |
+| 📧 **Email delivery** | Send the quotation PDF as an attachment through SMTP, with subject/message and a test-email button in Settings. |
+| 📈 **Reports** | Quotation sales KPIs, monthly quoted vs won, status breakdown, top customers/items, recent quotations. GST summary by month, rate and HSN/SAC. CSV export for both. |
+| 🌐 **Bilingual UI** | English / हिन्दी switcher, persisted on the device and account. PDF language is independent per quotation. |
+| 🌙 **Theme & PWA** | Light/dark mode, installable shell, offline read cache and queued mutations. |
+| 🔔 **Notifications & audit** | In-app notifications for auth/profile/master/quotation/PDF/email events, plus an audit trail. |
 
-**🔒 Privacy:** only invoice numbers, customer names, amounts, due dates and report aggregates are sent — **never** emails, addresses or phone numbers. The key is stored in PostgreSQL and never returned by the API (`aiKeySet: true/false` only).
+Out-of-scope modules remain in the codebase but are hidden: invoices, proforma, purchase orders, delivery notes, payment receipts, credit/debit notes, suppliers, expenses, client portal, team login, multi-currency.
 
-**Endpoints:** `GET /api/ai/status` · `POST /api/ai/reminders` · `GET /api/ai/report-summary` · `POST /api/ai/test`
+---
+
+## 🧮 Calculation engine
+
+The same contract is implemented on both sides (`frontend/src/lib/gst.ts`, `backend/src/services/gst.service.ts`). Full details: [`docs/Calculation_Spec.md`](docs/Calculation_Spec.md).
+
+Order of operations per line:
+
+1. Gross = `quantity × rate`.
+2. Line discount = percentage amount or fixed amount (capped at gross).
+3. Taxable = gross − line discount − allocated overall discount.
+4. Tax = taxable × GST rate, split into CGST+SGST (intra-state) or IGST (inter-state).
+5. Overall discount is allocated **pro-rata across taxable lines**.
+6. Charges are taxed only when `isTaxable`; tax is split the same way.
+7. Round-off is applied only to the final grand total.
+8. Amount in words uses the Indian numbering system (lakh/crore).
+
+Canonical example: 2 × ₹10,000, 10% discount, 18% GST → **₹21,240.00**.
+
+Optional items are excluded unless "Include in total" is explicitly turned on.
+
+---
+
+## 🎨 PDF templates
+
+Three built-in layouts plus unlimited saved presets:
+
+- **Classic** — formal ruled letterhead.
+- **Modern** — colour band and bold totals card.
+- **Minimal** — quiet typography for services.
+
+Custom presets (PDF Templates page) control base layout, brand colour, logo position, show/hide GSTIN, bank block, signature, stamp, item descriptions, QR codes and watermark, plus a footer override. A preset can be made the company default or chosen per quotation.
+
+The PDF also supports:
+
+- Public share-link QR ("scan to view / share").
+- UPI payment QR when a UPI ID is configured.
+- Optional diagonal watermark (e.g. `DRAFT`, or the quotation status).
+- Subject, project, reference, validity date, payment/delivery/warranty/instructions.
+- English and Hindi labels with embedded Devanagari fonts.
+- "Computer-generated document" style footer and page numbers.
+
+---
+
+## 📧 Email delivery (SMTP)
+
+Two ways to configure it:
+
+1. **In the app:** Settings → Email delivery (SMTP) — host, port, TLS, username, password, from name/email. **Send test** verifies the connection.
+2. **Environment fallback:** `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`.
+
+Then open a quotation → **Actions → Copy / share public link** → fill the customer email and optional subject/message → **Send PDF by email**. The PDF is generated server-side and attached; the email also includes the public link when one exists.
+
+Endpoint: `POST /api/quotations/:id/email` (Zod-validated, audited, notification logged).
+
+---
+
+## 📈 Reports & GST
+
+**Quotation sales:** quoted value, won value, conversion rate (count and value), average quote, draft/sent/accepted/converted/rejected/expired counts, monthly quoted-vs-won chart, status breakdown, top customers, top items and recent quotations.
+
+**GST summary:** taxable value, CGST, SGST, IGST, total GST, quoted value, monthly trend, tax by rate and HSN/SAC summary.
+
+Both respect the selected period (This month, Last 3 months, This FY, Last 12 months, All time, Custom) and export as **UTF-8 CSV** with a BOM so Excel opens ₹ correctly:
+
+```
+GET /api/reports/quotations?from=YYYY-MM-DD&to=YYYY-MM-DD
+GET /api/reports/quotations/gst?from=YYYY-MM-DD&to=YYYY-MM-DD
+GET /api/reports/quotations/export?kind=sales|gst&from=...&to=...
+```
+
+Drafts and rejected quotations are excluded from money totals. Sent, accepted, converted and expired quotations count as quoted; accepted and converted count as won.
+
+---
+
+## 🚧 Scope guardrails
+
+- No invoices, proforma, purchase orders, delivery notes, receipts, credit/debit notes, suppliers or expenses in V1 navigation.
+- No client portal, team/multi-user login or multi-currency.
+- Public share links are **view-only**; online accept/reject is disabled (`publicApproval: false`).
+- Feature flags live in `frontend/src/config/features.ts`; flipping one restores a module without touching routes.
+
+---
+
+## ✅ Verification checklist
+
+- [x] `npx tsc --noEmit` in `backend/` is clean.
+- [x] `npm run typecheck` and `npm run build` in `frontend/` are clean.
+- [x] `npm test` — **40/40** backend tests pass.
+- [x] Dashboard KPIs, quotation list/detail/editor, revisions, public page and PDF (EN/HI) smoke-tested in the browser.
+- [x] Optional items, overall discount, charges, GST-inclusive and round-off verified against the calculation spec.
+- [x] Template CRUD, default template, report JSON + CSV export and SMTP "not configured" error verified via API.
+- [ ] Run `npm run prisma:migrate deploy` against the production database.
+- [ ] Set `AUTH_ENABLED=true`, a strong `JWT_SECRET`, and real SMTP credentials before going live.
+
+---
+
+## 📚 Documentation
+
+- [`docs/Calculation_Spec.md`](docs/Calculation_Spec.md) — calculation contract and worked examples.
+- [`docs/QA_AC_Mapping.md`](docs/QA_AC_Mapping.md) — AC-01…AC-20 mapping, automated tests and manual QA scripts.
+- [`docs/API.md`](docs/API.md) — quotation, template, email and report endpoints.
+- [`docs/Owner_Guide.md`](docs/Owner_Guide.md) — plain-language guide for the business owner.
+- [`docs/SRD_v2_Gap_Analysis.md`](docs/SRD_v2_Gap_Analysis.md) — SRD gap analysis and V1 sign-off.
+- [`DEPLOYMENT.md`](DEPLOYMENT.md) — Docker, Supabase, Vercel and backups.
 
 ---
 
 ## ☁️ Deployment
 
-> 🌐 **Live frontend:** https://quotation-management-lovat.vercel.app/
-
-The recommended production layout:
+Recommended production layout:
 
 ```
- Browser / PWA ──▶ Vercel (React + Vite frontend)
-                        │  HTTPS
-                        ▼
-                  Express API  (Docker / Render / Railway / VPS)
-                        │
-                        ▼
-        Supabase Postgres  +  Supabase Storage (logo, signature, bills)
+Browser / PWA ──▶ Vercel or static host (React + Vite)
+                       │ HTTPS
+                       ▼
+                 Express API (Docker / Render / Railway / VPS)
+                       │
+                       ▼
+          PostgreSQL + local uploads or Supabase Storage
 ```
 
-### ▲ Frontend on Vercel
+1. Host the API separately (it is a long-running Node process).
+2. Set `DATABASE_URL`, `CORS_ORIGIN`, `AUTH_ENABLED=true`, `JWT_SECRET`, owner credentials, SMTP and `PUBLIC_APP_URL`.
+3. Run `npx prisma migrate deploy`.
+4. Build the frontend with `VITE_API_URL` pointing at the API.
+5. Add an SPA rewrite to `index.html` for deep links (`/quotations/:id`, `/public/quotations/:token`).
 
-1. Push the repo to GitHub and **Import Project** in [Vercel](https://vercel.com/new).
-2. Configure the project:
-
-   | Setting | Value |
-   |---------|-------|
-   | Framework Preset | Vite |
-   | Root Directory | `frontend` |
-   | Build Command | `npm run build` |
-   | Output Directory | `dist` |
-
-3. Add the environment variable that points the frontend at your deployed API (use the variable name your frontend reads, e.g.):
-
-   ```env
-   VITE_API_URL=https://your-api-host.example.com/api
-   ```
-
-4. Add a `frontend/vercel.json` so deep links (e.g. `/invoices/123`, `/public/quotations/:token`) don't 404 on refresh:
-
-   ```json
-   {
-     "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }]
-   }
-   ```
-
-   *(Optional)* To proxy API calls through Vercel instead of using `VITE_API_URL`, add a rewrite above the catch-all:
-
-   ```json
-   {
-     "rewrites": [
-       { "source": "/api/:path*", "destination": "https://your-api-host.example.com/api/:path*" },
-       { "source": "/uploads/:path*", "destination": "https://your-api-host.example.com/uploads/:path*" },
-       { "source": "/(.*)", "destination": "/index.html" }
-     ]
-   }
-   ```
-
-5. Click **Deploy**. Every push to `main` redeploys automatically; pull requests get preview URLs.
-
-> **PWA on Vercel:** the service worker and manifest are served from the Vercel domain over HTTPS, so the app is installable out of the box on desktop and mobile.
-
-### 🛠️ Backend + Database
-
-The Express API is a long-running Node server, so host it separately from Vercel (Docker on a VPS, Render, Railway, Fly.io, etc.).
-
-1. Create a Supabase project and copy the Postgres connection string.
-2. Create a Storage bucket (e.g. `uploads`).
-3. Set the backend env vars (see [Environment Variables](#-environment-variables)) — at minimum `DATABASE_URL`, `JWT_SECRET`, `AUTH_ENABLED=true`, Supabase keys, and your Vercel URL as the allowed CORS origin.
-4. Run migrations: `npx prisma migrate deploy`.
-5. Confirm `GET /api/health` returns `"database":"connected"` and `"storage":"supabase:<bucket>"`.
-
-### 🐳 Docker
-
-Two modes share the same code:
-
-```bash
-# Local — bundled PostgreSQL + uploads volume
-docker compose up -d --build
-
-# Supabase — Supabase Postgres + Storage bucket
-docker compose -f docker-compose.supabase.yml up -d --build
-```
-
-Compose enables auth (`AUTH_ENABLED=true`) by default. See `DEPLOYMENT.md` for nightly backups and the full guide.
-
-### 📱 Using multiple devices
-
-Use **Supabase mode**: the database and all uploaded files (logo, signature, product images, expense bills) live in Supabase, so any device can open the same Vercel URL and see the same data. Install the PWA on your phone or second laptop from the browser's *Install app* option.
-
----
-
-## 🔧 Environment Variables
-
-| Variable | Where | Purpose |
-|----------|-------|---------|
-| `DATABASE_URL` | backend | PostgreSQL connection string |
-| `AUTH_ENABLED` | backend | `true` to require login on every API route |
-| `JWT_SECRET` | backend | Secret used to sign login tokens |
-| `CORS_ORIGIN` | backend | Your Vercel URL, e.g. `https://quotation-management-lovat.vercel.app` |
-| `SUPABASE_URL` | backend | Enables Supabase Storage |
-| `SUPABASE_SECRET_KEY` | backend | New `sb_secret_...` key *(or use `SUPABASE_SERVICE_ROLE_KEY` — legacy JWT)* |
-| `AI_API_KEY` / `AI_BASE_URL` / `AI_MODEL` | backend | Optional AI provider (in-app settings win) |
-| `VITE_API_URL` | frontend (Vercel) | Base URL of the deployed API |
-
-> Variable names for CORS/JWT may differ slightly in your `.env.example` — treat that file as the source of truth.
-
----
-
-## ✅ Verification Checklist
-
-- [ ] `npm run typecheck --workspace backend` and `--workspace frontend` both pass.
-- [ ] `GET /api/health` returns `{"status":"ok","database":"connected","storage":"local-disk"}` (or `"storage":"supabase:uploads"` in Supabase mode).
-- [ ] `npm test` passes the GST unit tests and money-flow integration tests (numbering concurrency, quotation→invoice, partial payments, over-allocation guards). They run against your real database and clean up after themselves.
-- [ ] Dashboard numbers match the Reports page KPIs, and each report tab's **Export Excel** button yields a valid `.xlsx`.
-- [ ] **Offline queue:** stop the backend, save a document (it reports "queued"), restart the backend — it syncs automatically on the next reconnect/reload.
-- [ ] **Auth:** enable it and run login → dashboard → tampered-token → redirect.
-- [ ] **Vercel:** refresh on a deep link (e.g. `/invoices`) loads correctly and API calls succeed with no CORS errors.
-
----
-
-## 🧠 Design Notes
-
-- **Money:** `Decimal(14,2)` in PostgreSQL and `decimal.js` in code — no floats.
-- **Code-splitting:** a small shell + vendor chunks load first; every page is a lazy route chunk. Recharts (the largest dependency) only loads on the dashboard/reports.
-- **Snapshots:** every document stores customer/company snapshots and per-line product snapshots, so edits to masters never alter issued documents.
-- **Numbering:** document numbers come from `DocumentSequence` via an atomic upsert-increment inside the creating transaction — no duplicates, never reused. Format is `QT-00001`, or `QT/2026-27/00001` when financial-year numbering is on.
-- **Dates:** report and dashboard ranges are parsed as local-time date-only strings, so "13 Nov" includes the whole IST day rather than stopping at 5:30 AM.
-- **Auth:** optional (`AUTH_ENABLED`). With it **off**, anyone who can reach the API can read business data, and `/uploads` attachments are served unauthenticated — **always enable auth for any hosted deployment**, including the Vercel setup.
-- **Storage:** uploads go through `storage.service.ts` — local disk by default, or Supabase Storage when `SUPABASE_URL` + `SUPABASE_SECRET_KEY` (or `SUPABASE_SERVICE_ROLE_KEY`) are set. `/uploads/:key` proxies either backend behind the same auth, and PDFs read logo/signature bytes through the same service.
-- **Deployment:** see `DEPLOYMENT.md` for Docker, Supabase (database + shared uploads), Vercel and nightly backups.
+See [`DEPLOYMENT.md`](DEPLOYMENT.md) for Docker Compose, Supabase and backup notes.
 
 ---
 
 <div align="center">
 
-**[🌐 Live App](https://quotation-management-lovat.vercel.app/)** · Built with React, Express, Prisma & PostgreSQL
+Built with React, Express, Prisma & PostgreSQL · SRD v2 V1
 
 </div>

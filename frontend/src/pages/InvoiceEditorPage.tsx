@@ -242,8 +242,8 @@ export default function InvoiceEditorPage() {
       />
 
       <form onSubmit={submit} className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_560px]">
-        <div className="space-y-4">
-          <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-800">
+        <div className="min-w-0 space-y-4">
+          <div className="card-surface p-4">
             <div className="grid gap-3 sm:grid-cols-3">
               <div>
                 <Label>Customer *</Label>
@@ -281,7 +281,7 @@ export default function InvoiceEditorPage() {
           <DocumentItemsPanel control={form.control} errors={err} products={products?.items} />
 
           <div className="grid gap-4 sm:grid-cols-2">
-            <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-800">
+            <div className="card-surface p-4">
               <div className="grid gap-3 sm:grid-cols-2">
                 <div>
                   <Label>Freight / Other (₹)</Label>
@@ -313,7 +313,7 @@ export default function InvoiceEditorPage() {
                 </div>
               </div>
             </div>
-            <div className="space-y-3 rounded-lg border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-800">
+            <div className="space-y-3 card-surface p-4">
               <div>
                 <Label>Payment Terms</Label>
                 <Input placeholder="Net 15 days / 50% advance…" {...form.register('paymentTerms')} />

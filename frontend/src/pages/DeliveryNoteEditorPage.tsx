@@ -184,7 +184,7 @@ export default function DeliveryNoteEditorPage() {
       )}
 
       <form onSubmit={submit} className="space-y-4">
-        <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-800">
+        <div className="card-surface p-4">
           <div className="grid gap-3 sm:grid-cols-3">
             <div>
               <Label>Customer *</Label>
@@ -211,7 +211,7 @@ export default function DeliveryNoteEditorPage() {
           </div>
         </div>
 
-        <div className="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-800">
+        <div className="overflow-hidden card-surface">
           <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3 dark:border-slate-700">
             <h2 className="text-sm font-semibold text-slate-700 dark:text-slate-200">Items</h2>
             <Button type="button" size="sm" variant="outline" onClick={addItem}><Plus size={13} /> Add item</Button>
@@ -262,7 +262,7 @@ export default function DeliveryNoteEditorPage() {
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2">
-          <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-800">
+          <div className="card-surface p-4">
             <div className="grid grid-cols-[auto_1fr] gap-2">
               <Truck size={14} className="mt-2 text-slate-400" />
               <div className="space-y-2">
@@ -271,7 +271,7 @@ export default function DeliveryNoteEditorPage() {
               </div>
             </div>
           </div>
-          <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-800">
+          <div className="card-surface p-4">
             <Label>Remarks (printed on the document)</Label>
             <Textarea rows={2} {...form.register('remarks')} />
           </div>

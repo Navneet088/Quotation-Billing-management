@@ -11,9 +11,23 @@ import { api } from '@/services/api';
  */
 function PageFallback() {
   return (
-    <div className="flex items-center justify-center py-24 text-sm text-slate-400">
-      <span className="mr-2 h-4 w-4 animate-spin rounded-full border-2 border-slate-300 border-t-blue-600" />
-      Loading page…
+    <div className="flex items-center justify-center px-4 py-24">
+      <div className="w-full max-w-sm animate-fade-up rounded-2xl border border-slate-200/80 bg-white/80 p-6 shadow-soft backdrop-blur-sm dark:border-slate-800 dark:bg-slate-900/70">
+        <div className="mb-5 flex items-center gap-3">
+          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-blue-500 via-indigo-500 to-violet-600 shadow-lg shadow-indigo-500/25">
+            <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />
+          </span>
+          <div>
+            <p className="font-display text-sm font-semibold text-slate-800 dark:text-slate-100">Loading page…</p>
+            <p className="text-[11px] text-slate-400 dark:text-slate-500">Getting things ready for you</p>
+          </div>
+        </div>
+        <div className="space-y-2.5">
+          <div className="skeleton-shimmer h-3 w-full" />
+          <div className="skeleton-shimmer h-3 w-4/5" />
+          <div className="skeleton-shimmer h-3 w-2/3" />
+        </div>
+      </div>
     </div>
   );
 }
@@ -35,10 +49,21 @@ function RequireAuth({ children }: { children: React.ReactNode }) {
     queryFn: () => api.get<{ authEnabled: boolean }>('/auth/status'),
     staleTime: 60_000,
   });
-  if (isLoading) return <PageFallback />;
   const token = (() => { try { return localStorage.getItem('auth_token'); } catch { return null; } })();
+  const me = useQuery({
+    queryKey: ['auth', 'me'],
+    queryFn: () => api.get<{ hasBusinessProfile: boolean }>('/auth/me'),
+    enabled: Boolean(token) && !isLoading,
+    staleTime: 60_000,
+    retry: false,
+  });
+  if (isLoading) return <PageFallback />;
   if (data?.authEnabled && !token) {
     return <Navigate to="/login" state={{ from: location.pathname }} replace />;
+  }
+  // First login: force the business setup step before the dashboard.
+  if (token && me.data && me.data.hasBusinessProfile === false && location.pathname !== '/company') {
+    return <Navigate to="/company?onboarding=1" replace />;
   }
   return <>{children}</>;
 }
@@ -48,6 +73,10 @@ export const router = createBrowserRouter([
   { path: '/public/quotations/:token', element: lazyPage(() => import('@/pages/PublicQuotationPage')) },
   { path: '/public/invoices/:token', element: lazyPage(() => import('@/pages/PublicInvoicePage')) },
   { path: '/login', element: lazyPage(() => import('@/pages/LoginPage')) },
+  { path: '/register', element: lazyPage(() => import('@/pages/RegisterPage')) },
+  { path: '/forgot-password', element: lazyPage(() => import('@/pages/ForgotPasswordPage')) },
+  { path: '/reset-password', element: lazyPage(() => import('@/pages/ResetPasswordPage')) },
+  { path: '/verify-email', element: lazyPage(() => import('@/pages/VerifyEmailPage')) },
   {
     path: '/',
     element: (
@@ -58,6 +87,7 @@ export const router = createBrowserRouter([
     children: [
       { index: true, element: lazyPage(() => import('@/pages/DashboardPage')) },
       { path: 'company', element: lazyPage(() => import('@/pages/CompanyPage')) },
+      { path: 'templates', element: lazyPage(() => import('@/pages/TemplatesPage')) },
       { path: 'customers', element: lazyPage(() => import('@/pages/CustomersPage')) },
       { path: 'customers/:id', element: lazyPage(() => import('@/pages/CustomerDetailPage')) },
       { path: 'suppliers', element: lazyPage(() => import('@/pages/SuppliersPage')) },

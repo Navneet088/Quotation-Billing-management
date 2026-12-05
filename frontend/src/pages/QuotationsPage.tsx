@@ -13,14 +13,20 @@ import { Table, THead, TBody, TR, TH, TD, TableSkeleton } from '@/components/ui/
 import { formatMoney, formatNumber, formatDate } from '@/lib/utils';
 import { num, type Quotation } from '@/types/documents';
 import { toast } from '@/store/toasts';
+import { useT } from '@/lib/i18n';
 
-const STATUSES = ['DRAFT', 'SENT', 'ACCEPTED', 'REJECTED', 'EXPIRED', 'CONVERTED'] as const;
+const STATUSES = ['DRAFT', 'SENT', 'ACCEPTED', 'REJECTED', 'EXPIRED'] as const;
 
 export default function QuotationsPage() {
   const qc = useQueryClient();
+  const { t } = useT();
   const [params, setParams] = useSearchParams();
   const [search, setSearch] = useState(params.get('q') ?? '');
   const status = params.get('status') ?? '';
+  const dateFrom = params.get('dateFrom') ?? '';
+  const dateTo = params.get('dateTo') ?? '';
+  const minAmount = params.get('minAmount') ?? '';
+  const maxAmount = params.get('maxAmount') ?? '';
   const page = Number(params.get('page') ?? '1');
   const [deleting, setDeleting] = useState<Quotation | null>(null);
 
@@ -32,7 +38,15 @@ export default function QuotationsPage() {
       return p;
     });
 
-  const query = new URLSearchParams({ page: String(page), limit: '10', sort: 'date', order: 'desc', ...(search ? { q: search } : {}), ...(status ? { status } : {}) });
+  const query = new URLSearchParams({
+    page: String(page), limit: '10', sort: 'date', order: 'desc',
+    ...(search ? { q: search } : {}),
+    ...(status ? { status } : {}),
+    ...(dateFrom ? { dateFrom } : {}),
+    ...(dateTo ? { dateTo } : {}),
+    ...(minAmount ? { minAmount } : {}),
+    ...(maxAmount ? { maxAmount } : {}),
+  });
   const { data, isLoading } = useQuery({
     queryKey: ['quotations', query.toString()],
     queryFn: () => api.get<ApiList<Quotation>>(`/quotations?${query.toString()}`),
@@ -68,11 +82,11 @@ export default function QuotationsPage() {
   return (
     <div>
       <PageHeader
-        title="Quotations"
-        description="Create quotes, share them with customers, and convert accepted ones into invoices."
+        title={t('quotations')}
+        description="Create quotes, track their status, and share branded PDFs with customers."
         actions={
           <Link to="/quotations/new">
-            <Button><Plus size={15} /> New quotation</Button>
+            <Button><Plus size={15} /> {t('newQuotation')}</Button>
           </Link>
         }
       />
@@ -98,7 +112,37 @@ export default function QuotationsPage() {
         </Select>
       </div>
 
-      <div className="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-800">
+      <div className="mb-3 flex flex-wrap items-end gap-2">
+        <div>
+          <label className="mb-1 block text-[11px] font-medium text-slate-500 dark:text-slate-400">From date</label>
+          <Input type="date" className="h-9 w-40" value={dateFrom} onChange={(e) => setParam('dateFrom', e.target.value)} />
+        </div>
+        <div>
+          <label className="mb-1 block text-[11px] font-medium text-slate-500 dark:text-slate-400">To date</label>
+          <Input type="date" className="h-9 w-40" value={dateTo} onChange={(e) => setParam('dateTo', e.target.value)} />
+        </div>
+        <div>
+          <label className="mb-1 block text-[11px] font-medium text-slate-500 dark:text-slate-400">Min amount</label>
+          <Input type="number" min="0" className="h-9 w-28" value={minAmount} onChange={(e) => setParam('minAmount', e.target.value)} />
+        </div>
+        <div>
+          <label className="mb-1 block text-[11px] font-medium text-slate-500 dark:text-slate-400">Max amount</label>
+          <Input type="number" min="0" className="h-9 w-28" value={maxAmount} onChange={(e) => setParam('maxAmount', e.target.value)} />
+        </div>
+        {(dateFrom || dateTo || minAmount || maxAmount) && (
+          <Button
+            variant="ghost"
+            onClick={() => setParams((p) => {
+              ['dateFrom', 'dateTo', 'minAmount', 'maxAmount', 'page'].forEach((k) => p.delete(k));
+              return p;
+            })}
+          >
+            Clear filters
+          </Button>
+        )}
+      </div>
+
+      <div className="overflow-hidden card-surface">
         {isLoading ? (
           <TableSkeleton rows={6} cols={6} />
         ) : !data || data.items.length === 0 ? (

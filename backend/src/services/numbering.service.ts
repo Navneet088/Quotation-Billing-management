@@ -1,4 +1,5 @@
 import { DocType, Prisma } from '@prisma/client';
+import { currentBusinessId } from '../config/tenant';
 
 type Tx = Prisma.TransactionClient;
 
@@ -20,9 +21,10 @@ export function financialYearLabel(date: Date, startMonth = 4): string {
   return `${startYear}-${String((startYear + 1) % 100).padStart(2, '0')}`;
 }
 
-export function formatNumber(prefix: string, n: number, padding: number, fy?: string) {
-  const num = String(n).padStart(padding, '0');
-  return fy ? `${prefix}/${fy}/${num}` : `${prefix}-${num}`;
+export function formatNumber(prefix: string, n: number, padding: number, period?: string, separator: '/' | '-' = '/') {
+  const value = String(n).padStart(padding, '0');
+  if (!period || period === 'ALL') return `${prefix}-${value}`;
+  return `${prefix}${separator}${period}${separator}${value}`;
 }
 
 /**
@@ -34,17 +36,47 @@ export function formatNumber(prefix: string, n: number, padding: number, fy?: st
  * permanently consumed even if the document is later cancelled or deleted.
  */
 export async function nextDocumentNumber(tx: Tx, docType: DocType, date = new Date()): Promise<string> {
+  const businessId = currentBusinessId();
   const settings = await tx.appSettings.findFirst();
-  const useFy = settings?.useFinancialYear ?? false;
   const customPrefixes = (settings?.prefixes ?? {}) as Partial<Record<DocType, string>>;
-  const prefix = customPrefixes[docType] || DEFAULT_PREFIX[docType];
-  const fy = useFy ? financialYearLabel(date, settings?.fyStartMonth ?? 4) : 'ALL';
+  const business = await tx.business.findUnique({
+    where: { id: businessId },
+    select: { quotationPrefix: true, quotationNumberFormat: true, quotationNumberPadding: true },
+  });
+  const defaultPrefix = docType === 'QUOTATION' && business?.quotationPrefix
+    ? business.quotationPrefix
+    : DEFAULT_PREFIX[docType];
+  const prefix = customPrefixes[docType] || defaultPrefix;
 
+  // Quotations follow the business-level SRD format (default QT-2026-0001).
+  // Other document types keep the legacy financial-year/plain behaviour.
+  let period: string | undefined;
+  let padding: number;
+  let separator: '/' | '-' = '/';
+  if (docType === 'QUOTATION') {
+    const format = business?.quotationNumberFormat ?? 'YEAR';
+    padding = Math.min(10, Math.max(1, business?.quotationNumberPadding ?? 4));
+    if (format === 'FY') {
+      period = financialYearLabel(date, settings?.fyStartMonth ?? 4);
+      separator = '/';
+    } else if (format === 'YEAR') {
+      period = String(date.getFullYear());
+      separator = '-';
+    } else {
+      period = undefined;
+    }
+  } else {
+    const useFy = settings?.useFinancialYear ?? false;
+    padding = 5;
+    period = useFy ? financialYearLabel(date, settings?.fyStartMonth ?? 4) : undefined;
+  }
+
+  const sequenceKey = period ?? 'ALL';
   const seq = await tx.documentSequence.upsert({
-    where: { docType_financialYear: { docType, financialYear: fy } },
-    create: { docType, financialYear: fy, prefix, lastNumber: 1 },
-    update: { lastNumber: { increment: 1 }, prefix },
+    where: { businessId_docType_financialYear: { businessId, docType, financialYear: sequenceKey } },
+    create: { businessId, docType, financialYear: sequenceKey, prefix, lastNumber: 1, padding },
+    update: { lastNumber: { increment: 1 }, prefix, padding },
   });
 
-  return formatNumber(seq.prefix, seq.lastNumber, seq.padding, useFy ? fy : undefined);
+  return formatNumber(seq.prefix, seq.lastNumber, seq.padding, period, separator);
 }

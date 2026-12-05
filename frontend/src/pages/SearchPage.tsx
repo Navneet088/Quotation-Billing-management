@@ -87,7 +87,7 @@ export default function SearchPage() {
       </div>
 
       {debounced.trim() && (!data || data.total === 0) && !isFetching ? (
-        <div className="rounded-lg border border-slate-200 bg-white py-16 text-center dark:border-slate-700 dark:bg-slate-800">
+        <div className="card-surface py-16 text-center">
           <p className="text-sm font-medium text-slate-600 dark:text-slate-300">No results for “{debounced}”</p>
           <p className="mt-1 text-xs text-slate-400">Try a shorter term or search by document number.</p>
         </div>
@@ -97,7 +97,7 @@ export default function SearchPage() {
         <div className="space-y-4">
           <p className="text-xs text-slate-400">{data.total} result{data.total === 1 ? '' : 's'} for “{data.query}”</p>
           {data.groups.map((group) => (
-            <div key={group.key} className="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-800">
+            <div key={group.key} className="overflow-hidden card-surface">
               <h3 className="border-b border-slate-100 px-4 py-2.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400 dark:border-slate-700">
                 {group.label}
               </h3>

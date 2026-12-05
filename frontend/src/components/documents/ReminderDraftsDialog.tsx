@@ -184,7 +184,7 @@ export default function ReminderDraftsDialog({
             const value = messages[draft.invoiceId] ?? draft.message;
             const wa = whatsappLink(draft.mobile, value);
             return (
-              <div key={draft.invoiceId} className="rounded-lg border border-slate-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-800">
+              <div key={draft.invoiceId} className="card-surface p-3">
                 <div className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
                   <Link
                     to={`/invoices/${draft.invoiceId}`}

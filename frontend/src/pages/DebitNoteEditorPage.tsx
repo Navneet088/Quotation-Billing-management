@@ -160,7 +160,7 @@ export default function DebitNoteEditorPage() {
       />
 
       <form onSubmit={submit} className="space-y-4">
-        <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-800">
+        <div className="card-surface p-4">
           <div className="grid gap-3 sm:grid-cols-3">
             <div>
               <Label>Supplier *</Label>
@@ -191,7 +191,7 @@ export default function DebitNoteEditorPage() {
           </div>
         )}
 
-        <div className="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-800">
+        <div className="overflow-hidden card-surface">
           <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3 dark:border-slate-700">
             <h2 className="text-sm font-semibold text-slate-700 dark:text-slate-200">Items being debited</h2>
             <Button type="button" size="sm" variant="outline" onClick={addItem}><Plus size={13} /> Add item</Button>
@@ -247,7 +247,7 @@ export default function DebitNoteEditorPage() {
           </Table>
         </div>
 
-        <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-800">
+        <div className="card-surface p-4">
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="grid grid-cols-2 gap-y-1 text-xs text-slate-500">
               <span>Taxable</span><span className="text-right font-medium text-slate-700 dark:text-slate-200">{formatMoney(gst.taxableTotal)}</span>

@@ -68,7 +68,7 @@ export default function BackupPage() {
       <PageHeader title="Backup & Restore" description="Download a full JSON snapshot of your data, or restore one." />
 
       <div className="grid gap-3 sm:grid-cols-2">
-        <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-800">
+        <div className="card-surface p-4">
           <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-700 dark:text-slate-200">
             <Download size={16} className="text-blue-600" /> Download backup
           </div>
@@ -80,7 +80,7 @@ export default function BackupPage() {
           </a>
         </div>
 
-        <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-800">
+        <div className="card-surface p-4">
           <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-700 dark:text-slate-200">
             <Upload size={16} className="text-amber-600" /> Restore from backup
           </div>
@@ -107,7 +107,7 @@ export default function BackupPage() {
         </p>
       </div>
 
-      <div className="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-800">
+      <div className="overflow-hidden card-surface">
         <h3 className="flex items-center gap-2 border-b border-slate-100 px-4 py-3 text-sm font-semibold text-slate-700 dark:border-slate-700 dark:text-slate-200">
           <History size={15} /> Recent backups
         </h3>

@@ -159,7 +159,7 @@ router.get(
     const company = await getDocCompany(invoice.companySnapshot as never);
     const buffer = await renderDocumentPdf(buildPdfDoc(invoice), company);
     res.setHeader('Content-Type', 'application/pdf');
-    res.setHeader('Content-Disposition', `inline; filename="${invoice.number}.pdf"`);
+    res.setHeader('Content-Disposition', `attachment; filename="${invoice.number}.pdf"`);
     res.send(buffer);
   }),
 );

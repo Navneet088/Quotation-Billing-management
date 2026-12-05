@@ -30,7 +30,7 @@ export default function PublicInvoicePage() {
 
   if (error || !invoice) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-slate-50">
+      <div className="flex min-h-screen flex-col items-center justify-center gap-3">
         <FileText size={36} className="text-slate-300" />
         <p className="text-slate-500">This invoice link is invalid or has expired.</p>
         <a href="/" className={buttonVariants({ variant: 'outline' })}>Go to app</a>
@@ -42,8 +42,8 @@ export default function PublicInvoicePage() {
   const due = num(invoice.balanceDue);
 
   return (
-    <div className="min-h-screen bg-slate-100 py-6">
-      <div className="mx-auto max-w-4xl px-4">
+    <div className="min-h-screen py-6">
+      <div className="mx-auto max-w-4xl animate-fade-up px-4">
         <DocumentPreview
           doc={{
             title: 'TAX INVOICE',
@@ -70,7 +70,7 @@ export default function PublicInvoicePage() {
           company={invoice.companySnapshot ?? {}}
         />
 
-        <div className="mt-4 rounded-lg border border-slate-200 bg-white p-4 text-sm shadow-sm">
+        <div className="mt-4 card-surface p-4 text-sm">
           {['CANCELLED'].includes(invoice.status) ? (
             <span className="font-medium text-red-600">This invoice has been cancelled.</span>
           ) : due <= 0 ? (

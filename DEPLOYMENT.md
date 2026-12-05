@@ -31,6 +31,17 @@ OWNER_EMAIL=owner@yourbusiness.com
 OWNER_PASSWORD_HASH=<hash from step 1>   # escape $ as $$ in compose .env files
 APP_PORT=8080
 CORS_ORIGIN=http://localhost:8080
+
+# Optional: email quotation PDFs (can also be set in the app under Settings)
+SMTP_HOST=
+SMTP_PORT=587
+SMTP_SECURE=false
+SMTP_USER=
+SMTP_PASS=
+SMTP_FROM="Your Business <quotes@yourbusiness.com>"
+
+# Public origin used in PDF QR codes and email links
+PUBLIC_APP_URL=http://localhost:8080
 ```
 
 Start:
@@ -110,6 +121,17 @@ SUPABASE_STORAGE_BUCKET=uploads
 AI_API_KEY=
 AI_BASE_URL=
 AI_MODEL=
+
+# ── Optional email delivery (Settings values win) ──
+SMTP_HOST=
+SMTP_PORT=587
+SMTP_SECURE=false
+SMTP_USER=
+SMTP_PASS=
+SMTP_FROM=
+
+# Public URL of the app, used in PDF QR codes and email links
+PUBLIC_APP_URL=https://your-pc.tailnet-name.ts.net
 ```
 
 `POSTGRES_PASSWORD` is **not** needed in this mode — there is no local database container.
@@ -334,6 +356,8 @@ your PC.
 | `SUPABASE_STORAGE_BUCKET` | `uploads` |
 | `MAX_UPLOAD_MB` | `4` — Vercel caps the request body at 4.5 MB |
 | `CORS_ORIGIN` | `https://<project>.vercel.app` |
+| `PUBLIC_APP_URL` | `https://<project>.vercel.app` — used in PDF QR codes and email links |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | Optional; settings saved in the app override these |
 
 Do **not** run `prisma migrate deploy` from Vercel: migrations need the session/direct connection. Apply
 them from the PC (`docker compose exec backend npx prisma migrate deploy`) or with `prisma migrate deploy`
@@ -398,6 +422,8 @@ Frontend `index.html`/`sw.js` are served no-cache, but after a deploy do a hard 
 | `docker compose` complains `DATABASE_URL` is missing | You are using `docker-compose.supabase.yml` without the Supabase `.env`. Use `docker-compose.yml` for local mode. |
 | Second laptop shows different/empty data | It is running local mode or has a different `.env`. Point both at the same Supabase `DATABASE_URL` + bucket. |
 | Project paused after a week | Restore in the Supabase dashboard and add the UptimeRobot monitor (section 3.7). |
+| `Email is not configured yet` when sending | Add SMTP host/user/password in **Settings → Email delivery**, save, then **Send test**. Check that the API host allows outbound port 587/465. |
+| PDF QR opens `localhost:5173` | `PUBLIC_APP_URL` is unset. Set it to the public frontend origin and restart the API. |
 
 ---
 

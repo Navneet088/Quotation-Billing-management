@@ -25,10 +25,16 @@ export function ConfirmDialog({
     <Dialog open={open} onOpenChange={(o) => !o && onCancel()}>
       <DialogContent title={title} className="max-w-sm">
         <div className="flex items-start gap-3">
-          <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${destructive ? 'bg-red-100 text-red-600 dark:bg-red-900/50' : 'bg-amber-100 text-amber-600 dark:bg-amber-900/50'}`}>
-            <AlertTriangle size={17} />
+          <div
+            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white shadow-lg ${
+              destructive
+                ? 'bg-gradient-to-br from-red-500 to-rose-600 shadow-red-500/25'
+                : 'bg-gradient-to-br from-amber-400 to-orange-500 shadow-amber-500/25'
+            }`}
+          >
+            <AlertTriangle size={18} />
           </div>
-          <p className="text-sm text-slate-600 dark:text-slate-300">{message}</p>
+          <p className="pt-1 text-sm leading-relaxed text-slate-600 dark:text-slate-300">{message}</p>
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onCancel}>Cancel</Button>

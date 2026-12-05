@@ -8,6 +8,7 @@ import DocumentPreview from '@/components/documents/DocumentPreview';
 import { num, type Quotation } from '@/types/documents';
 import { formatDate } from '@/lib/utils';
 import { toast } from '@/store/toasts';
+import { features } from '@/config/features';
 
 /**
  * Public customer-facing quotation page (no auth — the token in the URL is the
@@ -41,7 +42,7 @@ export default function PublicQuotationPage() {
 
   if (error || !quotation) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-slate-50">
+      <div className="flex min-h-screen flex-col items-center justify-center gap-3">
         <FileText size={36} className="text-slate-300" />
         <p className="text-slate-500">This quotation link is invalid or has expired.</p>
         <a href="/" className={buttonVariants({ variant: 'outline' })}>Go to app</a>
@@ -52,8 +53,8 @@ export default function PublicQuotationPage() {
   const canRespond = !['CONVERTED'].includes(quotation.status) && !respond.isPending;
 
   return (
-    <div className="min-h-screen bg-slate-100 py-6">
-      <div className="mx-auto max-w-4xl px-4">
+    <div className="min-h-screen py-6">
+      <div className="mx-auto max-w-4xl animate-fade-up px-4">
         <DocumentPreview
           doc={{
             title: 'QUOTATION',
@@ -64,30 +65,42 @@ export default function PublicQuotationPage() {
             party: quotation.customerSnapshot ?? {},
             placeOfSupply: quotation.customerSnapshot?.state ?? null,
             taxType: quotation.taxType,
+            subject: quotation.subject,
+            projectName: quotation.projectName,
+            reference: quotation.referenceNumber,
             items: quotation.items,
             subtotal: num(quotation.subtotal),
             discountTotal: num(quotation.discountTotal),
+            overallDiscountTotal: num(quotation.overallDiscountTotal),
+            overallDiscountLabel: quotation.overallDiscountType === 'PERCENT'
+              ? `Overall Discount (${num(quotation.overallDiscountValue)}%)`
+              : 'Overall Discount',
             taxableTotal: num(quotation.taxableTotal),
             cgstTotal: num(quotation.cgstTotal),
             sgstTotal: num(quotation.sgstTotal),
             igstTotal: num(quotation.igstTotal),
+            charges: quotation.charges,
             freight: num(quotation.freight),
             roundOff: num(quotation.roundOff),
             grandTotal: num(quotation.grandTotal),
             notes: quotation.notes,
             terms: quotation.terms,
+            paymentTerms: quotation.paymentTerms,
+            deliveryTimeline: quotation.deliveryTimeline,
+            warranty: quotation.warranty,
+            additionalInstructions: quotation.additionalInstructions,
           }}
           company={quotation.companySnapshot ?? {}}
         />
 
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
+        <div className="card-surface mt-4 flex flex-wrap items-center justify-between gap-3 p-4">
           {quotation.status === 'ACCEPTED' ? (
             <span className="flex items-center gap-2 text-sm font-medium text-emerald-700"><CheckCircle2 size={16} /> You accepted this quotation.</span>
           ) : quotation.status === 'REJECTED' ? (
             <span className="flex items-center gap-2 text-sm font-medium text-red-600"><XCircle size={16} /> You declined this quotation.</span>
           ) : quotation.status === 'CONVERTED' ? (
             <span className="text-sm text-slate-500">This quotation has been processed — an invoice will follow shortly.</span>
-          ) : (
+          ) : features.publicApproval ? (
             <>
               <span className="text-sm text-slate-500">Was this quotation acceptable to you?</span>
               <div className="flex gap-2">
@@ -99,6 +112,10 @@ export default function PublicQuotationPage() {
                 </Button>
               </div>
             </>
+          ) : (
+            <span className="text-sm text-slate-500">
+              Please contact {quotation.companySnapshot?.name ?? 'us'} to accept or discuss this quotation.
+            </span>
           )}
         </div>
       </div>

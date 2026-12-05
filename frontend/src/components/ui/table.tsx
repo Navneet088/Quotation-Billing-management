@@ -10,7 +10,15 @@ export function Table({ className, ...props }: React.TableHTMLAttributes<HTMLTab
 }
 
 export function THead({ className, ...props }: React.HTMLAttributes<HTMLTableSectionElement>) {
-  return <thead className={cn('[&_tr]:border-b [&_tr]:border-slate-200 dark:[&_tr]:border-slate-700', className)} {...props} />;
+  return (
+    <thead
+      className={cn(
+        'border-b border-slate-200/80 bg-slate-50/80 dark:border-slate-800 dark:bg-slate-900/60',
+        className,
+      )}
+      {...props}
+    />
+  );
 }
 
 export function TBody({ className, ...props }: React.HTMLAttributes<HTMLTableSectionElement>) {
@@ -18,24 +26,40 @@ export function TBody({ className, ...props }: React.HTMLAttributes<HTMLTableSec
 }
 
 export function TR({ className, ...props }: React.HTMLAttributes<HTMLTableRowElement>) {
-  return <tr className={cn('border-b border-slate-100 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-700/40', className)} {...props} />;
+  return (
+    <tr
+      className={cn(
+        'border-b border-slate-100/80 transition-colors duration-150 hover:bg-blue-50/40 dark:border-slate-800 dark:hover:bg-slate-800/40',
+        className,
+      )}
+      {...props}
+    />
+  );
 }
 
 export function TH({ className, ...props }: React.ThHTMLAttributes<HTMLTableCellElement>) {
-  return <th className={cn('h-10 px-3 text-left align-middle text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400', className)} {...props} />;
+  return (
+    <th
+      className={cn(
+        'h-11 px-4 text-left align-middle text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400',
+        className,
+      )}
+      {...props}
+    />
+  );
 }
 
 export function TD({ className, ...props }: React.TdHTMLAttributes<HTMLTableCellElement>) {
-  return <td className={cn('px-3 py-2.5 align-middle text-slate-700 dark:text-slate-200', className)} {...props} />;
+  return <td className={cn('px-4 py-3 align-middle text-slate-700 dark:text-slate-200', className)} {...props} />;
 }
 
 export function TableSkeleton({ rows = 5, cols = 5 }: { rows?: number; cols?: number }) {
   return (
-    <div className="space-y-2 p-4">
+    <div className="space-y-3 p-5">
       {Array.from({ length: rows }).map((_, i) => (
         <div key={i} className="flex gap-3">
           {Array.from({ length: cols }).map((_, j) => (
-            <div key={j} className="h-4 flex-1 animate-pulse rounded bg-slate-200 dark:bg-slate-700" />
+            <div key={j} className="skeleton-shimmer h-4 flex-1" />
           ))}
         </div>
       ))}

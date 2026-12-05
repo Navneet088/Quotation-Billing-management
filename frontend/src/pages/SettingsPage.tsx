@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Input, Select, Textarea, Label } from '@/components/ui/input';
 import { PageHeader } from '@/components/ui/common';
 import { toast } from '@/store/toasts';
+import { useT } from '@/lib/i18n';
 
 interface AppSettings {
   id: string;
@@ -24,6 +25,13 @@ interface AppSettings {
   aiBaseUrl: string | null;
   aiModel: string | null;
   aiLanguage: string;
+  smtpHost: string | null;
+  smtpPort: number | null;
+  smtpSecure: boolean;
+  smtpUser: string | null;
+  smtpFromName: string | null;
+  smtpFromEmail: string | null;
+  smtpPassSet?: boolean;
 }
 
 /** One-click base URL + model pairs for the common OpenAI-compatible providers. */
@@ -51,15 +59,21 @@ export default function SettingsPage() {
     queryFn: () => api.get<AppSettings>('/settings'),
   });
   const { data: ownerProfile } = useQuery({
-    queryKey: ['owner', 'profile'],
-    queryFn: () => api.get<{ email: string }>('/owner/profile'),
+    queryKey: ['auth', 'me'],
+    queryFn: () => api.get<{
+      user: { id: string; fullName: string; email: string; mobile: string | null; language: string; emailVerified: boolean; mobileVerified: boolean };
+      business: { id: string; name: string } | null;
+    }>('/auth/me'),
   });
-  const ownerEmail = ownerProfile?.email ?? '';
+  const ownerEmail = ownerProfile?.user.email ?? '';
 
   const [form, setForm] = useState<Partial<AppSettings> & { prefixes?: Record<string, string> }>({});
   // The key is write-only: it is never returned by the API.
   const [aiKey, setAiKey] = useState('');
   const [clearAiKey, setClearAiKey] = useState(false);
+  const [smtpPass, setSmtpPass] = useState('');
+  const [clearSmtpPass, setClearSmtpPass] = useState(false);
+  const [testTo, setTestTo] = useState('');
   const loadedRef = useRef<string | null>(null);
   useEffect(() => {
     if (settings && loadedRef.current !== settings.id) {
@@ -87,6 +101,13 @@ export default function SettingsPage() {
         aiModel: form.aiModel?.trim() || null,
         aiLanguage: form.aiLanguage ?? 'EN',
         ...(clearAiKey ? { aiApiKey: null } : aiKey.trim() ? { aiApiKey: aiKey.trim() } : {}),
+        smtpHost: form.smtpHost?.trim() || null,
+        smtpPort: form.smtpPort ?? null,
+        smtpSecure: form.smtpSecure ?? false,
+        smtpUser: form.smtpUser?.trim() || null,
+        smtpFromName: form.smtpFromName?.trim() || null,
+        smtpFromEmail: form.smtpFromEmail?.trim() || null,
+        ...(clearSmtpPass ? { smtpPass: null } : smtpPass.trim() ? { smtpPass: smtpPass.trim() } : {}),
       }),
     onSuccess: (saved) => {
       toast.success('Settings saved');
@@ -94,9 +115,17 @@ export default function SettingsPage() {
       setForm({ ...saved, prefixes: { ...(saved.prefixes ?? {}) } });
       setAiKey('');
       setClearAiKey(false);
+      setSmtpPass('');
+      setClearSmtpPass(false);
       qc.invalidateQueries({ queryKey: ['settings'] });
     },
     onError: (e) => toast.error('Could not save settings', (e as ApiError).message),
+  });
+
+  const testEmail = useMutation({
+    mutationFn: (to: string) => api.post<{ sent: boolean; to: string }>('/settings/test-email', { to }),
+    onSuccess: (r) => toast.success('Test email sent', `Check the inbox for ${r.to}`),
+    onError: (e) => toast.error('Email test failed', (e as ApiError).message),
   });
 
   const testAi = useMutation({
@@ -122,7 +151,7 @@ export default function SettingsPage() {
     <div className="mx-auto max-w-3xl space-y-4">
       <PageHeader title="Settings" description="Numbering, tax and backup preferences — stored in PostgreSQL." />
 
-      <section className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-800">
+      <section className="card-surface p-4">
         <h2 className="mb-3 text-sm font-semibold text-slate-700 dark:text-slate-200">Document numbering</h2>
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="flex items-center justify-between gap-3 rounded-md border border-slate-200 px-3 py-2.5 dark:border-slate-600">
@@ -166,7 +195,7 @@ export default function SettingsPage() {
         <p className="mt-2 text-xs text-slate-400">Prefix changes apply to the next document issued.</p>
       </section>
 
-      <section className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-800">
+      <section className="card-surface p-4">
         <h2 className="mb-3 text-sm font-semibold text-slate-700 dark:text-slate-200">Tax & currency</h2>
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
@@ -200,7 +229,105 @@ export default function SettingsPage() {
         </div>
       </section>
 
-      <section className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-800">
+      <section className="card-surface p-4">
+        <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-sm font-semibold text-slate-700 dark:text-slate-200">Email delivery (SMTP)</h2>
+          <span
+            className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
+              clearSmtpPass
+                ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-200'
+                : form.smtpPassSet
+                  ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-200'
+                  : 'bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-300'
+            }`}
+          >
+            {clearSmtpPass ? 'Password will be removed on save' : form.smtpPassSet ? 'Password saved' : 'Not configured'}
+          </span>
+        </div>
+        <p className="mb-3 text-xs text-slate-400">
+          Lets you email quotation PDFs straight to customers. Leave blank to fall back to the server's SMTP_* environment variables.
+        </p>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div>
+            <Label>SMTP host</Label>
+            <Input placeholder="smtp.gmail.com" value={form.smtpHost ?? ''} onChange={(e) => set('smtpHost', e.target.value)} />
+          </div>
+          <div>
+            <Label>Port</Label>
+            <Input
+              type="number"
+              placeholder="587"
+              value={form.smtpPort ?? ''}
+              onChange={(e) => set('smtpPort', e.target.value ? Number(e.target.value) : null)}
+            />
+          </div>
+          <div>
+            <Label>Username</Label>
+            <Input placeholder="you@example.com" value={form.smtpUser ?? ''} onChange={(e) => set('smtpUser', e.target.value)} autoComplete="off" />
+          </div>
+          <div>
+            <Label>Password / app password</Label>
+            <Input
+              type="password"
+              autoComplete="new-password"
+              placeholder={form.smtpPassSet ? 'Saved — leave blank to keep it' : 'App password'}
+              value={smtpPass}
+              onChange={(e) => { setSmtpPass(e.target.value); setClearSmtpPass(false); }}
+              disabled={clearSmtpPass}
+            />
+          </div>
+          <div>
+            <Label>From name</Label>
+            <Input placeholder="Acme Traders" value={form.smtpFromName ?? ''} onChange={(e) => set('smtpFromName', e.target.value)} />
+          </div>
+          <div>
+            <Label>From email</Label>
+            <Input placeholder="quotes@acmetraders.in" value={form.smtpFromEmail ?? ''} onChange={(e) => set('smtpFromEmail', e.target.value)} />
+          </div>
+          <label className="flex items-center justify-between gap-3 rounded-md border border-slate-200 px-3 py-2.5 dark:border-slate-600 sm:col-span-2">
+            <span className="text-sm">Use TLS/SSL (port 465)</span>
+            <input
+              type="checkbox"
+              checked={!!form.smtpSecure}
+              onChange={(e) => set('smtpSecure', e.target.checked)}
+              className="h-4 w-4 accent-blue-600"
+            />
+          </label>
+        </div>
+        <div className="mt-3 flex flex-wrap items-end gap-2">
+          <div className="min-w-[220px] flex-1">
+            <Label>Send a test email to</Label>
+            <Input
+              type="email"
+              placeholder={ownerEmail || 'you@example.com'}
+              value={testTo}
+              onChange={(e) => setTestTo(e.target.value)}
+            />
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={testEmail.isPending || Boolean(smtpPass.trim()) || clearSmtpPass}
+            title={smtpPass.trim() ? 'Save the password first, then test' : undefined}
+            onClick={() => testEmail.mutate(testTo.trim() || ownerEmail)}
+          >
+            {testEmail.isPending ? <Loader2 size={14} className="animate-spin" /> : null}
+            {testEmail.isPending ? 'Sending…' : 'Send test'}
+          </Button>
+          {form.smtpPassSet && (
+            <Button
+              type="button"
+              variant={clearSmtpPass ? 'outline' : 'ghost'}
+              className="shrink-0 text-red-600"
+              onClick={() => { setClearSmtpPass((v) => !v); setSmtpPass(''); }}
+            >
+              {clearSmtpPass ? 'Undo' : 'Remove password'}
+            </Button>
+          )}
+        </div>
+      </section>
+
+      <section className="card-surface p-4">
         <h2 className="mb-3 text-sm font-semibold text-slate-700 dark:text-slate-200">Backups</h2>
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="flex items-center justify-between gap-3 rounded-md border border-slate-200 px-3 py-2.5 dark:border-slate-600">
@@ -224,7 +351,7 @@ export default function SettingsPage() {
         <p className="mt-2 text-xs text-slate-400">Reminders appear on the dashboard when the last backup is older than the chosen frequency.</p>
       </section>
 
-      <section className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-800">
+      <section className="card-surface p-4">
         <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-sm font-semibold text-slate-700 dark:text-slate-200">AI assistant</h2>
           <span
@@ -332,7 +459,9 @@ export default function SettingsPage() {
 
       <OwnerAccountCard currentEmail={ownerEmail} />
 
-      <div className="flex items-center justify-between rounded-lg border border-slate-200 bg-white px-4 py-3 shadow-sm dark:border-slate-700 dark:bg-slate-800">
+      <LanguageCard />
+
+      <div className="flex items-center justify-between card-surface px-4 py-3">
         <p className="text-xs text-slate-400">Appearance is a display preference stored on this device (currently {theme}).</p>
         <Button onClick={() => save.mutate()} disabled={save.isPending}>
           <Save size={15} /> {save.isPending ? 'Saving…' : 'Save settings'}
@@ -342,33 +471,70 @@ export default function SettingsPage() {
   );
 }
 
+function LanguageCard() {
+  const { lang, setLang } = useT();
+  const change = (next: 'EN' | 'HI') => {
+    setLang(next);
+    // Best-effort: remember the preference on the account too (never blocks the UI).
+    api.put('/auth/account', { language: next }).catch(() => undefined);
+  };
+  return (
+    <section className="card-surface p-4">
+      <h2 className="mb-1 text-sm font-semibold text-slate-700 dark:text-slate-200">Interface language</h2>
+      <p className="mb-3 text-xs text-slate-400">Switch the app between English and Hindi. The choice is stored on this device and your account.</p>
+      <div className="flex gap-2">
+        <Button variant={lang === 'EN' ? 'default' : 'outline'} onClick={() => change('EN')}>English</Button>
+        <Button variant={lang === 'HI' ? 'default' : 'outline'} onClick={() => change('HI')}>हिन्दी</Button>
+      </div>
+    </section>
+  );
+}
+
 function OwnerAccountCard({ currentEmail }: { currentEmail: string }) {
+  const qc = useQueryClient();
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [newEmail, setNewEmail] = useState('');
   const [emailPassword, setEmailPassword] = useState('');
+  const [fullName, setFullName] = useState('');
+  const [mobile, setMobile] = useState('');
 
   const changePassword = useMutation({
-    mutationFn: () =>
-      api.post<{ changed: boolean }>('/owner/change-password', { currentPassword, newPassword }),
+    mutationFn: () => api.put('/auth/account', { currentPassword, newPassword }),
     onSuccess: () => {
       toast.success('Password changed. Use the new password next time you sign in.');
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
+      qc.invalidateQueries({ queryKey: ['auth', 'me'] });
     },
     onError: (e) => toast.error('Could not change password', (e as ApiError).message),
   });
 
   const changeEmail = useMutation({
-    mutationFn: () => api.post<{ changed: boolean }>('/owner/change-email', { currentPassword: emailPassword, newEmail }),
-    onSuccess: (_r, _v) => {
-      toast.success('Login email updated');
+    mutationFn: () => api.put('/auth/account', { email: newEmail, currentPassword: emailPassword }),
+    onSuccess: () => {
+      toast.success('Login email updated', 'Check your inbox to verify the new address.');
       setNewEmail('');
       setEmailPassword('');
+      qc.invalidateQueries({ queryKey: ['auth', 'me'] });
     },
     onError: (e) => toast.error('Could not change email', (e as ApiError).message),
+  });
+
+  const changeProfile = useMutation({
+    mutationFn: () => api.put('/auth/account', {
+      ...(fullName.trim() ? { fullName: fullName.trim() } : {}),
+      ...(mobile.trim() ? { mobile: mobile.trim() } : {}),
+    }),
+    onSuccess: () => {
+      toast.success('Profile updated');
+      setFullName('');
+      setMobile('');
+      qc.invalidateQueries({ queryKey: ['auth', 'me'] });
+    },
+    onError: (e) => toast.error('Could not update profile', (e as ApiError).message),
   });
 
   const passwordMismatch = confirmPassword.length > 0 && newPassword !== confirmPassword;
@@ -376,14 +542,28 @@ function OwnerAccountCard({ currentEmail }: { currentEmail: string }) {
     currentPassword.length > 0 && newPassword.length >= 8 && newPassword === confirmPassword && !changePassword.isPending;
 
   return (
-    <section className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-800">
-      <h2 className="mb-1 text-sm font-semibold text-slate-700 dark:text-slate-200">Owner account</h2>
+    <section className="card-surface p-4">
+      <h2 className="mb-1 text-sm font-semibold text-slate-700 dark:text-slate-200">Account</h2>
       <p className="mb-3 text-xs text-slate-400">
-        Change your own login password and email here — stored in PostgreSQL, applied immediately. Current email:{' '}
+        Update your own login details here — stored in PostgreSQL, applied immediately. Current email:{' '}
         <span className="font-medium text-slate-600 dark:text-slate-300">{currentEmail || 'not set'}</span>
       </p>
 
       <div className="grid gap-4 sm:grid-cols-2">
+        <div className="space-y-2">
+          <Label>Profile</Label>
+          <Input placeholder="Full name" value={fullName} onChange={(e) => setFullName(e.target.value)} />
+          <Input placeholder="Mobile number" value={mobile} onChange={(e) => setMobile(e.target.value)} />
+          <Button
+            className="w-full"
+            variant="outline"
+            disabled={(!fullName.trim() && !mobile.trim()) || changeProfile.isPending}
+            onClick={() => changeProfile.mutate()}
+          >
+            {changeProfile.isPending ? 'Saving…' : 'Save profile'}
+          </Button>
+        </div>
+
         <div className="space-y-2">
           <Label>Change password</Label>
           <Input
@@ -413,24 +593,25 @@ function OwnerAccountCard({ currentEmail }: { currentEmail: string }) {
           </Button>
         </div>
 
-        <div className="space-y-2">
+        <div className="space-y-2 sm:col-span-2">
           <Label>Change login email</Label>
-          <Input
-            type="email"
-            placeholder="New email address"
-            autoComplete="email"
-            value={newEmail}
-            onChange={(e) => setNewEmail(e.target.value)}
-          />
-          <Input
-            type="password"
-            placeholder="Confirm with current password"
-            autoComplete="current-password"
-            value={emailPassword}
-            onChange={(e) => setEmailPassword(e.target.value)}
-          />
+          <div className="grid gap-2 sm:grid-cols-2">
+            <Input
+              type="email"
+              placeholder="New email address"
+              autoComplete="email"
+              value={newEmail}
+              onChange={(e) => setNewEmail(e.target.value)}
+            />
+            <Input
+              type="password"
+              placeholder="Confirm with current password"
+              autoComplete="current-password"
+              value={emailPassword}
+              onChange={(e) => setEmailPassword(e.target.value)}
+            />
+          </div>
           <Button
-            className="w-full"
             disabled={!newEmail || emailPassword.length === 0 || changeEmail.isPending}
             onClick={() => changeEmail.mutate()}
           >
@@ -439,8 +620,7 @@ function OwnerAccountCard({ currentEmail }: { currentEmail: string }) {
         </div>
       </div>
       <p className="mt-3 text-xs text-slate-400">
-        Tip: pick something you'll remember — there is no "forgot password" email, by design. If you ever lose it, the
-        password can be regenerated on the server (see the deployment guide).
+        Password changes sign out other devices. You can always reset a forgotten password from the login screen.
       </p>
     </section>
   );

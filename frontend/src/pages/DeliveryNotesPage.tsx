@@ -81,7 +81,7 @@ export default function DeliveryNotesPage() {
         </div>
       </div>
 
-      <div className="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-800">
+      <div className="overflow-hidden card-surface">
         {isLoading ? (
           <TableSkeleton rows={6} cols={5} />
         ) : !data || data.items.length === 0 ? (

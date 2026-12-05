@@ -1,9 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { Package, Plus, Pencil, Trash2, Search, Copy, Upload, Boxes } from 'lucide-react';
+import { Package, Plus, Pencil, Trash2, Search, Copy, Upload, Boxes, Eye, EyeOff } from 'lucide-react';
 import { api, ApiError, ApiList } from '@/services/api';
 import { Button } from '@/components/ui/button';
 import { Input, Select, Textarea, Label, FieldError } from '@/components/ui/input';
@@ -33,6 +34,7 @@ export interface Product {
   description?: string | null;
   imagePath?: string | null;
   isService: boolean;
+  isActive?: boolean;
 }
 
 const productSchema = z.object({
@@ -46,21 +48,23 @@ const productSchema = z.object({
   sellingPrice: z.coerce.number().min(0),
   description: z.string().optional(),
   isService: z.coerce.boolean().default(false),
+  isActive: z.coerce.boolean().default(true),
 });
 
 type ProductForm = z.infer<typeof productSchema>;
 
 const emptyForm: ProductForm = {
   name: '', sku: '', categoryName: '', unit: 'NOS', hsnSac: '', gstRate: 18,
-  purchasePrice: 0, sellingPrice: 0, description: '', isService: false,
+  purchasePrice: 0, sellingPrice: 0, description: '', isService: false, isActive: true,
 };
 
 export default function ProductsPage() {
   const qc = useQueryClient();
+  const [params] = useSearchParams();
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('');
   const [type, setType] = useState('');
-  const [dialogOpen, setDialogOpen] = useState(false);
+  const [dialogOpen, setDialogOpen] = useState(Boolean(params.get('new')));
   const [editing, setEditing] = useState<Product | null>(null);
   const [deleting, setDeleting] = useState<Product | null>(null);
 
@@ -82,7 +86,7 @@ export default function ProductsPage() {
     form.reset({
       name: p.name, sku: p.sku ?? '', categoryName: p.category?.name ?? '', unit: p.unit, hsnSac: p.hsnSac ?? '',
       gstRate: Number(p.gstRate), purchasePrice: Number(p.purchasePrice), sellingPrice: Number(p.sellingPrice),
-      description: p.description ?? '', isService: p.isService,
+      description: p.description ?? '', isService: p.isService, isActive: p.isActive !== false,
     });
     setDialogOpen(true);
   };
@@ -96,6 +100,15 @@ export default function ProductsPage() {
       qc.invalidateQueries({ queryKey: ['product-categories'] });
     },
     onError: (e) => toast.error('Could not save product', (e as ApiError).message),
+  });
+
+  const toggleActive = useMutation({
+    mutationFn: ({ id, isActive }: { id: string; isActive: boolean }) => api.patch(`/products/${id}/status`, { isActive }),
+    onSuccess: (_d, v) => {
+      toast.success(v.isActive ? 'Product activated' : 'Product deactivated');
+      qc.invalidateQueries({ queryKey: ['products'] });
+    },
+    onError: (e) => toast.error('Could not update status', (e as ApiError).message),
   });
 
   const duplicate = useMutation({
@@ -156,7 +169,7 @@ export default function ProductsPage() {
         </Select>
       </div>
 
-      <div className="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-800">
+      <div className="overflow-hidden card-surface">
         {isLoading ? (
           <TableSkeleton rows={5} cols={6} />
         ) : items.length === 0 ? (
@@ -190,6 +203,7 @@ export default function ProductsPage() {
                           {p.sku && <span>{p.sku}</span>}
                           {p.category?.name && <span>· {p.category.name}</span>}
                           {p.isService && <Badge variant="info">service</Badge>}
+                          {p.isActive === false && <Badge variant="warning">inactive</Badge>}
                         </div>
                       </div>
                     </div>
@@ -207,6 +221,13 @@ export default function ProductsPage() {
                           onChange={(e) => { const f = e.target.files?.[0]; if (f) uploadImage.mutate({ id: p.id, file: f }); e.target.value = ''; }} />
                       </label>
                       <Button size="icon" variant="ghost" aria-label={`Duplicate ${p.name}`} onClick={() => duplicate.mutate(p.id)}><Copy size={14} /></Button>
+                      <Button
+                        size="icon" variant="ghost"
+                        aria-label={p.isActive === false ? `Activate ${p.name}` : `Deactivate ${p.name}`}
+                        onClick={() => toggleActive.mutate({ id: p.id, isActive: p.isActive === false })}
+                      >
+                        {p.isActive === false ? <Eye size={14} className="text-emerald-500" /> : <EyeOff size={14} className="text-slate-400" />}
+                      </Button>
                       <Button size="icon" variant="ghost" aria-label={`Edit ${p.name}`} onClick={() => openEdit(p)}><Pencil size={14} /></Button>
                       <Button size="icon" variant="ghost" aria-label={`Delete ${p.name}`} onClick={() => setDeleting(p)}><Trash2 size={14} className="text-red-500" /></Button>
                     </div>
@@ -265,6 +286,10 @@ export default function ProductsPage() {
             <label className="flex items-center gap-2 text-sm text-slate-600 sm:col-span-2 dark:text-slate-300">
               <input type="checkbox" {...form.register('isService')} className="h-4 w-4 rounded" />
               This is a service (not a physical product)
+            </label>
+            <label className="flex items-center gap-2 text-sm text-slate-600 sm:col-span-2 dark:text-slate-300">
+              <input type="checkbox" {...form.register('isActive')} className="h-4 w-4 rounded" />
+              Active — available when picking items on quotations
             </label>
             <div className="sm:col-span-2"><Label>Description</Label><Textarea {...form.register('description')} rows={2} /></div>
             <DialogFooter className="sm:col-span-2">

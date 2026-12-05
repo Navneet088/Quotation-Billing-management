@@ -1,10 +1,11 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '../config/prisma';
+import { currentBusinessId } from '../config/tenant';
 
 const SEARCH_LIMIT = 5;
 
 /** Grouped global search across masters and documents. Empty query returns empty groups. */
-export async function globalSearch(rawQuery: string) {
+export async function globalSearch(rawQuery: string, businessId = currentBusinessId()) {
   const q = rawQuery.trim();
   if (!q) {
     return {
@@ -20,6 +21,7 @@ export async function globalSearch(rawQuery: string) {
   const [customers, suppliers, products, quotations, invoices, receipts, proformas, purchaseOrders] = await Promise.all([
     prisma.customer.findMany({
       where: {
+        businessId,
         deletedAt: null,
         OR: [{ name: contains('insensitive') }, { mobile: contains('insensitive') }, { email: contains('insensitive') }, { gstin: contains('insensitive') }],
       },
@@ -38,6 +40,7 @@ export async function globalSearch(rawQuery: string) {
     }),
     prisma.product.findMany({
       where: {
+        businessId,
         deletedAt: null,
         OR: [{ name: contains('insensitive') }, { sku: contains('insensitive') }, { description: contains('insensitive') }],
       },
@@ -47,6 +50,7 @@ export async function globalSearch(rawQuery: string) {
     }),
     prisma.quotation.findMany({
       where: {
+        businessId,
         deletedAt: null,
         OR: [{ number: contains('insensitive') }, { customerSnapshot: { path: ['name'], string_contains: term } }],
       },

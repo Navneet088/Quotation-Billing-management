@@ -123,7 +123,7 @@ export default function SuppliersPage() {
         <Input className="pl-8" placeholder="Search suppliers…" value={search} onChange={(e) => setSearch(e.target.value)} />
       </div>
 
-      <div className="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-800">
+      <div className="overflow-hidden card-surface">
         {isLoading ? (
           <TableSkeleton rows={4} cols={4} />
         ) : items.length === 0 ? (

@@ -1,6 +1,8 @@
 import { Prisma, InvoiceStatus, PurchaseOrderStatus } from '@prisma/client';
 import { prisma } from '../config/prisma';
+import { currentBusinessId } from '../config/tenant';
 import { refreshOverdueInvoices } from './invoice.service';
+import { parseRangeDate } from './report.service';
 
 const ACTIVE_INVOICE = { deletedAt: null, status: { notIn: ['DRAFT', 'CANCELLED'] as InvoiceStatus[] } };
 const ACTIVE_PO = { deletedAt: null, status: { not: 'CANCELLED' as PurchaseOrderStatus } };
@@ -30,7 +32,12 @@ async function monthlyTotals(table: 'Invoice' | 'PurchaseOrder' | 'PaymentReceip
   return rows;
 }
 
-export async function getDashboard() {
+export interface DashboardRange {
+  from?: string;
+  to?: string;
+}
+
+export async function getDashboard(businessId = currentBusinessId(), range: DashboardRange = {}) {
   const today = startOfToday();
   const twelveMonthsAgo = monthsAgo(11);
   await refreshOverdueInvoices();
@@ -50,12 +57,12 @@ export async function getDashboard() {
     quotationsAccepted,
     recentActivities,
   ] = await prisma.$transaction([
-    prisma.quotation.count({ where: { deletedAt: null, date: { gte: today } } }),
+    prisma.quotation.count({ where: { businessId, deletedAt: null, date: { gte: today } } }),
     prisma.invoice.count({ where: { deletedAt: null, date: { gte: today } } }),
     prisma.invoice.count({ where: { ...ACTIVE_INVOICE, status: { in: ['UNPAID', 'PARTIALLY_PAID', 'OVERDUE'] } } }),
-    prisma.customer.count({ where: { deletedAt: null } }),
+    prisma.customer.count({ where: { businessId, deletedAt: null } }),
     prisma.supplier.count({ where: { deletedAt: null } }),
-    prisma.product.count({ where: { deletedAt: null } }),
+    prisma.product.count({ where: { businessId, deletedAt: null } }),
     prisma.invoice.aggregate({ where: ACTIVE_INVOICE, _sum: { grandTotal: true }, _count: { _all: true } }),
     prisma.purchaseOrder.aggregate({ where: ACTIVE_PO, _sum: { grandTotal: true }, _count: { _all: true } }),
     prisma.invoice.aggregate({
@@ -63,10 +70,41 @@ export async function getDashboard() {
       _sum: { balanceDue: true },
     }),
     prisma.invoice.count({ where: { ...ACTIVE_INVOICE, status: 'OVERDUE' } }),
-    prisma.quotation.count({ where: { deletedAt: null, status: { in: ['DRAFT', 'SENT'] } } }),
-    prisma.quotation.count({ where: { deletedAt: null, status: { in: ['ACCEPTED', 'CONVERTED'] } } }),
+    prisma.quotation.count({ where: { businessId, deletedAt: null, status: { in: ['DRAFT', 'SENT'] } } }),
+    prisma.quotation.count({ where: { businessId, deletedAt: null, status: { in: ['ACCEPTED', 'CONVERTED'] } } }),
     prisma.auditLog.findMany({ orderBy: { createdAt: 'desc' }, take: 12 }),
   ]);
+
+  // Quotation-focused KPIs for the SRD v2 dashboard, optionally scoped to a date range.
+  const quotationDateFilter = range.from || range.to
+    ? {
+        ...(range.from ? { gte: parseRangeDate(range.from) } : {}),
+        ...(range.to ? { lte: parseRangeDate(range.to, true) } : {}),
+      }
+    : undefined;
+  const quotationBase = { businessId, deletedAt: null as null, ...(quotationDateFilter ? { date: quotationDateFilter } : {}) };
+
+  const [totalQuotations, totalQuotationValue, quotationStatusGroups, recentQuotations] = await Promise.all([
+    prisma.quotation.count({ where: quotationBase }),
+    prisma.quotation.aggregate({ where: quotationBase, _sum: { grandTotal: true } }),
+    prisma.quotation.groupBy({
+      by: ['status'],
+      where: quotationBase,
+      _count: { _all: true },
+      _sum: { grandTotal: true },
+    }),
+    prisma.quotation.findMany({
+      where: quotationBase,
+      orderBy: { createdAt: 'desc' },
+      take: 6,
+      include: { customer: { select: { name: true } } },
+    }),
+  ]);
+
+  const quotationStatusCounts = { DRAFT: 0, SENT: 0, ACCEPTED: 0, REJECTED: 0, EXPIRED: 0 } as Record<string, number>;
+  for (const row of quotationStatusGroups) {
+    if (row.status in quotationStatusCounts) quotationStatusCounts[row.status] = row._count._all;
+  }
 
   const [statusBreakdown, monthlySalesRows, purchasesMonthly, collectionsMonthly] = await Promise.all([
     prisma.invoice.groupBy({
@@ -113,6 +151,9 @@ export async function getDashboard() {
         quotationsActive + quotationsAccepted > 0
           ? Number(((quotationsAccepted / (quotationsActive + quotationsAccepted)) * 100).toFixed(1))
           : 0,
+      totalQuotations,
+      totalQuotationValue: totalQuotationValue._sum.grandTotal ?? 0,
+      quotationStatusCounts,
     },
     charts: {
       monthlySales: toSeries(monthlySalesRows),
@@ -120,6 +161,18 @@ export async function getDashboard() {
       monthlyCollections: toSeries(collectionsMonthly),
       invoiceStatus: statusBreakdown.map((s) => ({ status: s.status, count: s._count._all, total: Number(s._sum.grandTotal ?? 0) })),
     },
+    recentQuotations: recentQuotations.map((r) => ({
+      id: r.id,
+      number: r.number,
+      date: r.date,
+      validUntil: r.validUntil,
+      status: r.status,
+      grandTotal: r.grandTotal,
+      subject: r.subject,
+      customerName: r.customerSnapshot && typeof r.customerSnapshot === 'object'
+        ? (r.customerSnapshot as { name?: string }).name ?? r.customer?.name ?? null
+        : r.customer?.name ?? null,
+    })),
     recentActivities,
   };
 }
