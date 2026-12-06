@@ -1,33 +1,33 @@
 /**
- * SRD v2 V1 feature flags.
+ * Feature flags for the full quotation & billing suite.
  *
- * The codebase still contains the wider billing suite. V1 is quotation-only, so
- * out-of-scope modules are hidden from navigation and quick actions here rather
- * than deleted — flipping a flag brings the feature back later.
+ * Every module ships in this codebase; flags let a deployment hide anything it
+ * does not need. All features are enabled so the complete suite (invoices,
+ * receipts, notes, expenses, reports, AI, backup, search and public approval)
+ * is visible from the navigation.
  */
 export const features = {
   quotations: true,
-  invoices: false,
-  proforma: false,
-  purchaseOrders: false,
-  deliveryNotes: false,
-  paymentReceipts: false,
-  creditNotes: false,
-  debitNotes: false,
-  suppliers: false,
-  expenses: false,
+  invoices: true,
+  proforma: true,
+  purchaseOrders: true,
+  deliveryNotes: true,
+  paymentReceipts: true,
+  creditNotes: true,
+  debitNotes: true,
+  suppliers: true,
+  expenses: true,
   reports: true,
-  globalSearch: false,
-  backup: false,
-  ai: false,
-  documentConversion: false,
-  // Public links are required for WhatsApp/Email sharing; online accept/reject
-  // is explicitly out of scope for V1 (SRD v2), so it stays behind its own flag.
+  globalSearch: true,
+  backup: true,
+  ai: true,
+  documentConversion: true,
+  // Public links power WhatsApp/Email sharing and online accept/reject.
   publicLinks: true,
-  publicApproval: false,
-  customerOutstanding: false,
+  publicApproval: true,
+  customerOutstanding: true,
   darkTheme: true,
-  offlinePwa: false,
+  offlinePwa: true,
 } as const;
 
 export type FeatureKey = keyof typeof features;
