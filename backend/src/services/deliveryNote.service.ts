@@ -71,8 +71,8 @@ export async function createDeliveryNote(input: DeliveryNoteInput, options?: { f
   const { company, customer } = await resolveParties(input.customerId);
   const date = input.date ? new Date(input.date) : new Date();
 
-  return withDocumentNumber('DELIVERY_NOTE', date, async (number) => {
-    return prisma.deliveryNote.create({
+  return withDocumentNumber('DELIVERY_NOTE', date, async (number, tx) => {
+    return tx.deliveryNote.create({
       data: {
         number,
         customerId,

@@ -89,7 +89,7 @@ router.post(
     const created = await runTransaction(async (tx) => {
       const out = [];
       for (const { categoryName, ...data } of req.body.products) {
-        const categoryId = await resolveCategory(categoryName, businessId(req));
+        const categoryId = await resolveCategory(categoryName, businessId(req), tx);
         out.push(await tx.product.create({ data: { ...data, businessId: businessId(req), categoryId } }));
       }
       return out;

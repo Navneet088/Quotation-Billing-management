@@ -48,10 +48,14 @@ export async function categories(businessId = currentBusinessId()) {
 }
 
 /** Resolves (or creates) a category by name; '' or null keeps the product uncategorized. */
-export async function resolveCategory(name?: string | null, businessId = currentBusinessId()) {
+export async function resolveCategory(
+  name?: string | null,
+  businessId = currentBusinessId(),
+  tx: Prisma.TransactionClient = prisma,
+) {
   if (!name || name.trim() === '') return null;
   const trimmed = name.trim();
-  const existing = await prisma.productCategory.upsert({
+  const existing = await tx.productCategory.upsert({
     where: { businessId_name: { businessId, name: trimmed } },
     create: { businessId, name: trimmed },
     update: {},

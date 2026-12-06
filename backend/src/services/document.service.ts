@@ -149,15 +149,21 @@ export function partyTaxType(
   return determineTaxType(companyStateCode, partyStateCode);
 }
 
-/** Allocates a document number + creates the record inside one transaction (duplicate-safe). */
+/**
+ * Allocates a document number + creates the record inside one transaction
+ * (duplicate-safe). The callback MUST use the provided `tx` client for every
+ * query: Prisma's interactive transaction holds a single pooled connection
+ * (`connection_limit=1` on Vercel), so querying the root client from inside
+ * the transaction waits forever for a free connection and times out (P2024).
+ */
 export async function withDocumentNumber<T>(
   docType: Parameters<typeof nextDocumentNumber>[1],
   date: Date,
-  fn: (number: string) => Promise<T>,
+  fn: (number: string, tx: Prisma.TransactionClient) => Promise<T>,
 ): Promise<T> {
   return runTransaction(async (tx) => {
     const number = await nextDocumentNumber(tx, docType, date);
-    return fn(number);
+    return fn(number, tx);
   });
 }
 

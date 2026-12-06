@@ -84,8 +84,8 @@ function snapshot(company: Record<string, unknown>, customer: Record<string, unk
 export async function createProforma(input: ProformaInput) {
   const { company, customer, taxType, gst } = await compute(input);
   const date = input.date ? new Date(input.date) : new Date();
-  return withDocumentNumber('PROFORMA', date, async (number) => {
-    return prisma.proformaInvoice.create({
+  return withDocumentNumber('PROFORMA', date, async (number, tx) => {
+    return tx.proformaInvoice.create({
       data: {
         number,
         customerId: input.customerId,
@@ -204,8 +204,8 @@ export async function convertProformaToInvoice(proformaId: string) {
     pricesIncludeTax: source.pricesIncludeTax, taxType,
   });
 
-  return withDocumentNumber('INVOICE', new Date(), async (number) => {
-    const invoice = await prisma.invoice.create({
+  return withDocumentNumber('INVOICE', new Date(), async (number, tx) => {
+    const invoice = await tx.invoice.create({
       data: {
         number,
         customerId: source.customerId,
@@ -233,11 +233,11 @@ export async function convertProformaToInvoice(proformaId: string) {
       include: { items: { orderBy: { position: 'asc' } } },
     });
 
-    await prisma.proformaInvoice.update({
+    await tx.proformaInvoice.update({
       where: { id: source.id },
       data: { status: 'CONVERTED', convertedInvoiceId: invoice.id },
     });
-    await prisma.paymentTransaction.create({
+    await tx.paymentTransaction.create({
       data: {
         type: 'INVOICE_RAISED',
         customerId: source.customerId,
@@ -248,7 +248,7 @@ export async function convertProformaToInvoice(proformaId: string) {
         narration: `Invoice ${invoice.number} (from proforma ${source.number})`,
       },
     });
-    await recomputeInvoicePayment(invoice.id);
+    await recomputeInvoicePayment(invoice.id, tx);
     return invoice;
   });
 }

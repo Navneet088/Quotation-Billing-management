@@ -64,8 +64,8 @@ async function compute(input: PurchaseOrderInput) {
 export async function createPurchaseOrder(input: PurchaseOrderInput) {
   const { company, supplier, taxType, gst } = await compute(input);
   const date = input.date ? new Date(input.date) : new Date();
-  return withDocumentNumber('PURCHASE_ORDER', date, async (number) => {
-    return prisma.purchaseOrder.create({
+  return withDocumentNumber('PURCHASE_ORDER', date, async (number, tx) => {
+    return tx.purchaseOrder.create({
       data: {
         number,
         supplierId: input.supplierId,

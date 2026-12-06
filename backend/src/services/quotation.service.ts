@@ -225,11 +225,11 @@ async function createQuotation(input: QuotationInput, businessId = currentBusine
     taxType,
   });
 
-  return withDocumentNumber('QUOTATION', date, async (number) => {
+  return withDocumentNumber('QUOTATION', date, async (number, tx) => {
     const rows = buildQuotationItemRows(input.items, gst);
     const chargeRows = buildChargeRows(gst).map(({ quotationId: _q, ...rest }) => rest);
     const status: QuotationStatus = input.status && ['DRAFT', 'SENT'].includes(input.status) ? input.status : 'DRAFT';
-    return prisma.quotation.create({
+    return tx.quotation.create({
       data: {
         businessId,
         number,

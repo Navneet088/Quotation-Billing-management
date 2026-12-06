@@ -102,8 +102,8 @@ export async function createDebitNote(input: DebitNoteInput) {
   if (total <= 0) throw new HttpError(400, 'Debit note total must be greater than zero.');
   const date = input.date ? new Date(input.date) : new Date();
 
-  return withDocumentNumber('DEBIT_NOTE', date, async (number) => {
-    const dbn = await prisma.debitNote.create({
+  return withDocumentNumber('DEBIT_NOTE', date, async (number, tx) => {
+    const dbn = await tx.debitNote.create({
       data: {
         number,
         supplierId: input.supplierId,
@@ -122,7 +122,7 @@ export async function createDebitNote(input: DebitNoteInput) {
       include: { items: { orderBy: { position: 'asc' } }, supplier: true },
     });
 
-    await prisma.paymentTransaction.create({
+    await tx.paymentTransaction.create({
       data: {
         type: 'DEBIT_NOTE',
         supplierId: input.supplierId,

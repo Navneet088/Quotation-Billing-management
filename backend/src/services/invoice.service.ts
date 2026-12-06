@@ -127,9 +127,9 @@ export async function createInvoice(input: InvoiceInput) {
   const date = input.date ? new Date(input.date) : new Date();
   const isDraft = input.status === 'DRAFT';
 
-  return withDocumentNumber('INVOICE', date, async (number) => {
+  return withDocumentNumber('INVOICE', date, async (number, tx) => {
     const rows = buildItemRows(input.items, gst);
-    return prisma.invoice.create({
+    return tx.invoice.create({
       data: {
         number,
         customerId: input.customerId,

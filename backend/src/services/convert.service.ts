@@ -63,8 +63,8 @@ export async function convertQuotationToInvoice(quotationId: string, businessId 
 
   const { items, gst, taxType } = await prepare(source);
 
-  return withDocumentNumber('INVOICE', new Date(), async (number) => {
-    const invoice = await prisma.invoice.create({
+  return withDocumentNumber('INVOICE', new Date(), async (number, tx) => {
+    const invoice = await tx.invoice.create({
       data: {
         number,
         customerId: source.customerId,
@@ -95,8 +95,8 @@ export async function convertQuotationToInvoice(quotationId: string, businessId 
       include: { items: { orderBy: { position: 'asc' } } },
     });
 
-    await prisma.quotation.update({ where: { id: source.id }, data: { status: 'CONVERTED', convertedToType: 'INVOICE', convertedToId: invoice.id } });
-    await prisma.paymentTransaction.create({
+    await tx.quotation.update({ where: { id: source.id }, data: { status: 'CONVERTED', convertedToType: 'INVOICE', convertedToId: invoice.id } });
+    await tx.paymentTransaction.create({
       data: {
         type: 'INVOICE_RAISED',
         customerId: source.customerId,
@@ -119,8 +119,8 @@ export async function convertQuotationToProforma(quotationId: string, businessId
 
   const { items, gst, taxType } = await prepare(source);
 
-  return withDocumentNumber('PROFORMA', new Date(), async (number) => {
-    const proforma = await prisma.proformaInvoice.create({
+  return withDocumentNumber('PROFORMA', new Date(), async (number, tx) => {
+    const proforma = await tx.proformaInvoice.create({
       data: {
         number,
         customerId: source.customerId,
@@ -150,7 +150,7 @@ export async function convertQuotationToProforma(quotationId: string, businessId
       include: { items: { orderBy: { position: 'asc' } } },
     });
 
-    await prisma.quotation.update({ where: { id: source.id }, data: { status: 'CONVERTED', convertedToType: 'PROFORMA', convertedToId: proforma.id } });
+    await tx.quotation.update({ where: { id: source.id }, data: { status: 'CONVERTED', convertedToType: 'PROFORMA', convertedToId: proforma.id } });
     return proforma;
   });
 }

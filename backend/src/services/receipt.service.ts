@@ -74,75 +74,73 @@ export async function createReceipt(input: ReceiptInput) {
   const { customer } = await resolveParties(input.customerId);
   const date = input.date ? new Date(input.date) : new Date();
 
-  return withDocumentNumber('RECEIPT', date, async (number) => {
-    return runTransaction(async (tx) => {
-      // Validate every allocation against the live invoice balance.
-      for (const alloc of input.allocations ?? []) {
-        const invoice = await tx.invoice.findFirst({ where: { id: alloc.invoiceId, deletedAt: null } });
-        if (!invoice) throw new HttpError(400, 'One of the invoices no longer exists.');
-        if (invoice.customerId !== input.customerId) {
-          throw new HttpError(400, `Invoice ${invoice.number} belongs to a different customer.`);
-        }
-        if (invoice.status === 'CANCELLED' || invoice.status === 'DRAFT') {
-          throw new HttpError(400, `Invoice ${invoice.number} is ${invoice.status.toLowerCase()} and cannot receive payments.`);
-        }
-        if (alloc.amount <= 0) throw new HttpError(400, 'Allocation amounts must be greater than 0.');
-        if (alloc.amount > Number(invoice.balanceDue) + 0.001) {
-          throw new HttpError(400, `Allocation exceeds the balance due on ${invoice.number} (₹${Number(invoice.balanceDue).toFixed(2)}).`);
-        }
+  return withDocumentNumber('RECEIPT', date, async (number, tx) => {
+    // Validate every allocation against the live invoice balance.
+    for (const alloc of input.allocations ?? []) {
+      const invoice = await tx.invoice.findFirst({ where: { id: alloc.invoiceId, deletedAt: null } });
+      if (!invoice) throw new HttpError(400, 'One of the invoices no longer exists.');
+      if (invoice.customerId !== input.customerId) {
+        throw new HttpError(400, `Invoice ${invoice.number} belongs to a different customer.`);
       }
-
-      const receipt = await tx.paymentReceipt.create({
-        data: {
-          number,
-          customerId: input.customerId,
-          date,
-          mode: input.mode,
-          amount: new Prisma.Decimal(input.amount),
-          unallocated: new Prisma.Decimal((input.amount - allocationTotal).toFixed(2)),
-          transactionRef: input.transactionRef ?? null,
-          remarks: input.remarks ?? null,
-          customerSnapshot: {
-            name: customer?.name ?? '', gstin: customer?.gstin ?? null,
-            address: customer?.billingAddress ?? null, mobile: customer?.mobile ?? null,
-            email: customer?.email ?? null, state: customer?.state ?? null,
-          },
-          companySnapshot: (await tx.companyProfile.findFirst()) as unknown as Prisma.InputJsonValue,
-          allocations: {
-            create: (input.allocations ?? []).map((a) => ({
-              invoiceId: a.invoiceId,
-              amount: new Prisma.Decimal(a.amount.toFixed(2)),
-            })),
-          },
-        },
-        include: { allocations: true },
-      });
-
-      for (const alloc of receipt.allocations) {
-        await recomputeInvoicePayment(alloc.invoiceId, tx);
+      if (invoice.status === 'CANCELLED' || invoice.status === 'DRAFT') {
+        throw new HttpError(400, `Invoice ${invoice.number} is ${invoice.status.toLowerCase()} and cannot receive payments.`);
       }
+      if (alloc.amount <= 0) throw new HttpError(400, 'Allocation amounts must be greater than 0.');
+      if (alloc.amount > Number(invoice.balanceDue) + 0.001) {
+        throw new HttpError(400, `Allocation exceeds the balance due on ${invoice.number} (₹${Number(invoice.balanceDue).toFixed(2)}).`);
+      }
+    }
 
-      await tx.paymentTransaction.create({
-        data: {
-          type: 'PAYMENT_RECEIVED',
-          customerId: input.customerId,
-          receiptId: receipt.id,
-          refType: 'RECEIPT',
-          refId: receipt.id,
-          refNumber: receipt.number,
-          date,
-          credit: new Prisma.Decimal(input.amount),
-          narration: `Payment ${receipt.number} via ${input.mode.toLowerCase()}${input.transactionRef ? ` (ref ${input.transactionRef})` : ''}`,
+    const receipt = await tx.paymentReceipt.create({
+      data: {
+        number,
+        customerId: input.customerId,
+        date,
+        mode: input.mode,
+        amount: new Prisma.Decimal(input.amount),
+        unallocated: new Prisma.Decimal((input.amount - allocationTotal).toFixed(2)),
+        transactionRef: input.transactionRef ?? null,
+        remarks: input.remarks ?? null,
+        customerSnapshot: {
+          name: customer?.name ?? '', gstin: customer?.gstin ?? null,
+          address: customer?.billingAddress ?? null, mobile: customer?.mobile ?? null,
+          email: customer?.email ?? null, state: customer?.state ?? null,
         },
-      });
+        companySnapshot: (await tx.companyProfile.findFirst()) as unknown as Prisma.InputJsonValue,
+        allocations: {
+          create: (input.allocations ?? []).map((a) => ({
+            invoiceId: a.invoiceId,
+            amount: new Prisma.Decimal(a.amount.toFixed(2)),
+          })),
+        },
+      },
+      include: { allocations: true },
+    });
 
-      return tx.paymentReceipt.findUnique({
-        where: { id: receipt.id },
-        include: {
-          customer: true,
-          allocations: { include: { invoice: { select: { id: true, number: true, grandTotal: true, status: true } } } },
-        },
-      });
+    for (const alloc of receipt.allocations) {
+      await recomputeInvoicePayment(alloc.invoiceId, tx);
+    }
+
+    await tx.paymentTransaction.create({
+      data: {
+        type: 'PAYMENT_RECEIVED',
+        customerId: input.customerId,
+        receiptId: receipt.id,
+        refType: 'RECEIPT',
+        refId: receipt.id,
+        refNumber: receipt.number,
+        date,
+        credit: new Prisma.Decimal(input.amount),
+        narration: `Payment ${receipt.number} via ${input.mode.toLowerCase()}${input.transactionRef ? ` (ref ${input.transactionRef})` : ''}`,
+      },
+    });
+
+    return tx.paymentReceipt.findUnique({
+      where: { id: receipt.id },
+      include: {
+        customer: true,
+        allocations: { include: { invoice: { select: { id: true, number: true, grandTotal: true, status: true } } } },
+      },
     });
   });
 }

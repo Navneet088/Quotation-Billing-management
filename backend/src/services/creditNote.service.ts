@@ -127,8 +127,8 @@ export async function createCreditNote(input: CreditNoteInput) {
   await resolveInvoice(input.invoiceId, creditTotal);
   const date = input.date ? new Date(input.date) : new Date();
 
-  return withDocumentNumber('CREDIT_NOTE', date, async (number) => {
-    const cn = await prisma.creditNote.create({
+  return withDocumentNumber('CREDIT_NOTE', date, async (number, tx) => {
+    const cn = await tx.creditNote.create({
       data: {
         number,
         customerId: input.customerId,
@@ -148,7 +148,7 @@ export async function createCreditNote(input: CreditNoteInput) {
       include: { items: { orderBy: { position: 'asc' } }, customer: true, invoice: { select: { id: true, number: true } } },
     });
 
-    await prisma.paymentTransaction.create({
+    await tx.paymentTransaction.create({
       data: {
         type: 'CREDIT_NOTE',
         customerId: input.customerId,
@@ -159,7 +159,7 @@ export async function createCreditNote(input: CreditNoteInput) {
         narration: `Credit note ${cn.number}${input.invoiceId ? ` against invoice` : ''}`,
       },
     });
-    if (input.invoiceId) await recomputeInvoicePayment(input.invoiceId);
+    if (input.invoiceId) await recomputeInvoicePayment(input.invoiceId, tx);
     return cn;
   });
 }
