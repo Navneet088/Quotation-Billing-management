@@ -365,6 +365,8 @@ model Supplier {
   address        String?
   state          String?
   stateCode      String?   @db.VarChar(2)
+  city           String?
+  pincode        String?
   notes          String?
   openingBalance Decimal   @default(0) @db.Decimal(14, 2)
   createdAt      DateTime  @default(now())
