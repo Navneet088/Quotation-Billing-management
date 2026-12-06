@@ -99,6 +99,37 @@ export default function DashboardPage() {
     queryFn: () => api.get<DashboardData | null>(`/dashboard${query ? `?${query}` : ''}`),
   });
 
+  // ── Overdue invoices panel (NeedsAttention) ──
+  // NOTE: every hook must run before the early returns below, otherwise React
+  // throws "Rendered more hooks than during the previous render" (#310) when
+  // the loading state renders fewer hooks than the loaded state.
+  const [paying, setPaying] = useState<any | null>(null);
+  const [drafting, setDrafting] = useState<string[] | null>(null);
+
+  const { data: overdueData, isLoading: overdueLoading, isError } = useQuery({
+    queryKey: ['invoices', 'overdue', 'attention'],
+    queryFn: () => api.get<any>('/invoices?status=OVERDUE&limit=5&sort=date&order=desc'),
+  });
+
+  useEffect(() => {
+    if (refetch) refetch();
+  }, [refetch]);
+
+  // ── Backup reminder ──
+  const [backupDismissed, setBackupDismissed] = useState(() => {
+    try { return localStorage.getItem('qb-backup-reminder-dismissed') === new Date().toDateString(); } catch { return false; }
+  });
+  const dismissBackupReminder = () => {
+    setBackupDismissed(true);
+    try { localStorage.setItem('qb-backup-reminder-dismissed', new Date().toDateString()); } catch { /* ignore storage errors */ }
+  };
+
+  const overdue = overdueData?.items ?? [];
+  const totalOverdue = overdue.reduce((s: number, inv: any) => s + Number(inv.balanceDue ?? 0), 0);
+  const needsAttention = overdue.length > 0;
+  const backupStale = backupDismissed === false;
+  const recentActivities = data?.recentActivities ?? [];
+
   if (isLoading) {
     return (
       <div className="space-y-4">
@@ -134,37 +165,6 @@ export default function DashboardPage() {
     { to: '/products?new=1', label: `+ ${t('items')}`, icon: Boxes, tone: 'from-indigo-400 to-violet-600' },
     { to: '/quotations', label: t('viewAll'), icon: ArrowRight, tone: 'from-emerald-400 to-teal-600' },
   ];
-
-  // ── Overdue invoices panel (NeedsAttention) ──
-  const [paying, setPaying] = useState<any | null>(null);
-  const [drafting, setDrafting] = useState<string[] | null>(null);
-
-  const { data: overdueData, isLoading: overdueLoading, isError } = useQuery({
-    queryKey: ['invoices', 'overdue', 'attention'],
-    queryFn: () => api.get<any>('/invoices?status=OVERDUE&limit=5&sort=date&order=desc'),
-  });
-
-  useEffect(() => {
-    if (refetch) refetch();
-  }, [refetch]);
-
-  const overdue = overdueData?.items ?? [];
-  const totalOverdue = overdue.reduce((s: number, inv: any) => s + Number(inv.balanceDue ?? 0), 0);
-  const needsAttention = overdue.length > 0;
-
-  // ── Backup reminder ──
-  const [backupDismissed, setBackupDismissed] = useState(() => {
-    try { return localStorage.getItem('qb-backup-reminder-dismissed') === new Date().toDateString(); } catch { return false; }
-  });
-  useEffect(() => {
-    localStorage.setItem('qb-backup-reminder-dismissed', new Date().toDateString());
-  }, []);
-
-  const backupStale = backupDismissed === false;
-
-  // Always render the backup reminder section to maintain hook order
-  const alwaysRenderBackup = backupStale;
-  const recentActivities = data?.recentActivities ?? [];
 
   return (
     <div className="space-y-6">
@@ -318,7 +318,7 @@ export default function DashboardPage() {
           </div>
           <div className="flex items-center gap-2">
             <Link to="/backup" className={buttonVariants({ variant: 'outline', size: 'sm' })}>Backup now</Link>
-            <Button variant="ghost" size="sm" onClick={() => setBackupDismissed()}>Dismiss</Button>
+            <Button variant="ghost" size="sm" onClick={dismissBackupReminder}>Dismiss</Button>
           </div>
         </div>
       ) : null}
