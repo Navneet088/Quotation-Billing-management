@@ -6,10 +6,16 @@ Yeh script ek insaan ki tarah UI par kaam karta hai:
   2. 5 products
   3. 5 customers
   4. 5 suppliers
-  5. 5 quotations
-  6. 5 invoices
-  7. 5 expenses
-  8. Dashboard / Reports / Notifications verify
+  5. 3 quotations
+  6. 3 invoices
+  7. 3 proforma invoices
+  8. 3 purchase orders
+  9. 3 delivery notes
+  10. 3 payment receipts
+  11. 3 credit notes
+  12. 3 debit notes
+  13. 5 expenses
+  14. Dashboard / Reports / Notifications + har document list verify
 
 Setup (Windows PowerShell):
   pip install -U browser-use python-dotenv
@@ -154,10 +160,6 @@ QUOTATIONS = [
          items=[("SS Washer 8mm", 200), ("GI Pipe 1 inch", 10)]),
     dict(customer="Patel Engineering Works", subject=f"Bearings and fasteners quotation {RUN_ID}",
          items=[("Ball Bearing 6204", 20), ("Hex Nut M8", 300)]),
-    dict(customer="Rao Traders", subject=f"Pipes and washers quotation {RUN_ID}",
-         items=[("GI Pipe 1 inch", 15), ("SS Washer 8mm", 500)]),
-    dict(customer="Mehta Fabricators", subject=f"Bolts and bearings quotation {RUN_ID}",
-         items=[("Hex Bolt M10 x 75", 100), ("Ball Bearing 6204", 10)]),
 ]
 
 INVOICES = [
@@ -167,10 +169,69 @@ INVOICES = [
          items=[("SS Washer 8mm", 300), ("GI Pipe 1 inch", 20)]),
     dict(customer="Patel Engineering Works",
          items=[("Ball Bearing 6204", 25), ("Hex Nut M8", 400)]),
-    dict(customer="Rao Traders",
-         items=[("GI Pipe 1 inch", 25), ("SS Washer 8mm", 600)]),
-    dict(customer="Mehta Fabricators",
-         items=[("Hex Bolt M10 x 75", 150), ("Ball Bearing 6204", 15)]),
+]
+
+PROFORMAS = [
+    dict(customer="Sharma Hardware Store",
+         items=[("Hex Nut M8", 50), ("SS Washer 8mm", 100)]),
+    dict(customer="Verma Industrial Supplies",
+         items=[("GI Pipe 1 inch", 5)]),
+    dict(customer="Patel Engineering Works",
+         items=[("Ball Bearing 6204", 10)]),
+]
+
+PURCHASE_ORDERS = [
+    dict(supplier="Bharat Fasteners Pvt Ltd",
+         items=[("Hex Nut M8", 500), ("Hex Bolt M10 x 75", 200)]),
+    dict(supplier="Shakti Metals",
+         items=[("SS Washer 8mm", 1000)]),
+    dict(supplier="National Bearings Co",
+         items=[("Ball Bearing 6204", 100)]),
+]
+
+DELIVERY_NOTES = [
+    dict(customer="Sharma Hardware Store",
+         remarks=f"Dispatch against invoice {RUN_ID}",
+         items=[("Hex Nut M8", "7318", "NOS", 200), ("SS Washer 8mm", "7318", "NOS", 100)]),
+    dict(customer="Verma Industrial Supplies",
+         remarks=f"Dispatch against invoice {RUN_ID}",
+         items=[("GI Pipe 1 inch", "7306", "MTR", 10)]),
+    dict(customer="Patel Engineering Works",
+         remarks=f"Dispatch against invoice {RUN_ID}",
+         items=[("Ball Bearing 6204", "8482", "NOS", 10)]),
+]
+
+RECEIPTS = [
+    dict(customer="Sharma Hardware Store", amount="1000", mode="UPI",
+         ref=f"UPI-{RUN_ID}", remarks=f"Part payment {RUN_ID}"),
+    dict(customer="Verma Industrial Supplies", amount="2000", mode="BANK TRANSFER",
+         ref=f"NEFT-{RUN_ID}", remarks=f"Part payment {RUN_ID}"),
+    dict(customer="Patel Engineering Works", amount="1500", mode="CASH",
+         ref=f"CASH-{RUN_ID}", remarks=f"Part payment {RUN_ID}"),
+]
+
+CREDIT_NOTES = [
+    dict(customer="Sharma Hardware Store", against_invoice=False,
+         reason=f"Rate difference credit {RUN_ID}",
+         items=[("Hex Nut M8", "7318", "NOS", 20, "5", "18")]),
+    dict(customer="Verma Industrial Supplies", against_invoice=False,
+         reason=f"Damaged goods credit {RUN_ID}",
+         items=[("SS Washer 8mm", "7318", "NOS", 100, "2", "18")]),
+    dict(customer="Patel Engineering Works", against_invoice=True,
+         reason=f"Short supply credit {RUN_ID}",
+         items=[("Hex Nut M8", "7318", "NOS", 20, "5", "18")]),
+]
+
+DEBIT_NOTES = [
+    dict(supplier="Bharat Fasteners Pvt Ltd",
+         reason=f"Short supply debit {RUN_ID}",
+         items=[("Hex Nut M8", "7318", "NOS", 100, "3", "18")]),
+    dict(supplier="Shakti Metals",
+         reason=f"Quality claim debit {RUN_ID}",
+         items=[("SS Washer 8mm", "7318", "NOS", 200, "1", "18")]),
+    dict(supplier="National Bearings Co",
+         reason=f"Rate difference debit {RUN_ID}",
+         items=[("Ball Bearing 6204", "8482", "NOS", 10, "62", "18")]),
 ]
 
 EXPENSES = [
@@ -340,7 +401,7 @@ Create ONE quotation:
 4. Leave dates, taxes and all other fields at their defaults.
 5. Click the "Save quotation" button at the top right.
 6. Verify it saved: the quotation detail page should open with a number
-   starting with "QT-" and show the customer "{q['customer']}".
+   containing "QT" and show the customer "{q['customer']}".
 7. If a red validation message appears, fix only the mentioned field and save again.
 
 Do not create anything else. Finish and say "QUOTATION {number} OK" when the
@@ -367,11 +428,195 @@ Create ONE tax invoice:
 4. Optional: set Payment Terms to "Net 15 days".
 5. Click the "Save invoice" button at the top right.
 6. Verify it saved: the invoice detail page should open with a number
-   starting with "INV-" and show the customer "{inv['customer']}".
+   containing "INV" and show the customer "{inv['customer']}".
 7. If a red validation message appears, fix only the mentioned field and save again.
 
 Do not record any payment. Finish and say "INVOICE {number} OK" when the
 detail page shows the saved invoice.
+"""
+
+
+def proforma_task(number: int, p: dict) -> str:
+    item_steps = []
+    for idx, (name, qty) in enumerate(p["items"], start=1):
+        item_steps.append(
+            f"""   {idx}) In the "Items" panel use the dropdown labelled "Add from catalogue…"
+       and choose "{name}". In the new item row set the Quantity to {qty}.
+       Leave the Rate as it auto-fills."""
+        )
+    return f"""
+Open {APP_URL}/proforma-invoices/new
+
+Create ONE proforma invoice:
+1. In the "Customer *" dropdown select "{p['customer']}".
+2. Leave "Proforma Date" at its default value.
+3. Add the items:
+{chr(10).join(item_steps)}
+4. Leave taxes, freight, checkboxes and all other fields at their defaults.
+5. Click the "Save proforma" button at the top right.
+6. Verify it saved: the proforma detail page should open with a number
+   containing "PI" and show the customer "{p['customer']}".
+7. If a red validation message appears, fix only the mentioned field and save again.
+
+Do not convert it. Finish and say "PROFORMA {number} OK" when the detail page
+shows the saved proforma.
+"""
+
+
+def purchase_order_task(number: int, po: dict) -> str:
+    item_steps = []
+    for idx, (name, qty) in enumerate(po["items"], start=1):
+        item_steps.append(
+            f"""   {idx}) In the "Items" panel use the dropdown labelled "Add from catalogue…"
+       and choose "{name}". In the new item row set the Quantity to {qty}.
+       Leave the Rate as it auto-fills."""
+        )
+    return f"""
+Open {APP_URL}/purchase-orders/new
+
+Create ONE purchase order:
+1. In the "Supplier *" dropdown select "{po['supplier']}".
+2. Leave "Order Date" at its default value.
+3. Add the items:
+{chr(10).join(item_steps)}
+4. Leave taxes, freight and all other fields at their defaults.
+5. Click the "Save order" button at the top right.
+6. Verify it saved: the purchase order detail page should open with a number
+   containing "PO" and show the supplier "{po['supplier']}".
+7. If a red validation message appears, fix only the mentioned field and save again.
+
+Do not receive or close the order. Finish and say "PURCHASE ORDER {number} OK"
+when the detail page shows the saved order.
+"""
+
+
+def delivery_note_task(number: int, dn: dict) -> str:
+    item_steps = []
+    for idx, (name, hsn, unit, qty) in enumerate(dn["items"]):
+        where = (
+            'In the first row of the "Items" table'
+            if idx == 0
+            else 'Click the "Add item" button, then in the new row'
+        )
+        item_steps.append(
+            f"""   {idx + 1}) {where}: Item name "{name}", HSN/SAC "{hsn}",
+       Unit "{unit}", Quantity {qty}."""
+        )
+    return f"""
+Open {APP_URL}/delivery-notes/new
+
+Create ONE delivery note:
+1. In the "Customer *" dropdown select "{dn['customer']}".
+2. Leave "Delivery Date" at its default value.
+3. Fill the item rows:
+{chr(10).join(item_steps)}
+4. Optional: set "Received By" to "Storekeeper".
+5. In "Remarks (printed on the document)" type "{dn['remarks']}".
+6. Leave transport details and vehicle number blank.
+7. Click the "Save delivery note" button at the top right.
+8. Verify it saved: the delivery note detail page should open with a number
+   containing "DN" and show the customer "{dn['customer']}".
+9. If a red validation message appears, fix only the mentioned field and save again.
+
+Do not change any other document. Finish and say "DELIVERY NOTE {number} OK"
+when the detail page shows the saved delivery note.
+"""
+
+
+def receipt_task(number: int, r: dict) -> str:
+    return f"""
+Open {APP_URL}/receipts
+
+Record ONE payment receipt:
+1. Click the "Record payment" button near the page title (top right).
+2. In the "Record payment" dialog select Customer "{r['customer']}".
+3. Amount Received (₹): {r['amount']}.
+4. Payment Mode: {r['mode']}.
+5. Transaction Ref / Cheque No.: {r['ref']}.
+6. Wait for the "Allocate against invoices" section to load. Find an open
+   invoice row for this customer (its number contains "INV"). Type
+   {r['amount']} into the amount box on that row IF the due amount shown is at
+   least {r['amount']}; otherwise type the due amount shown - the rest stays on account.
+7. Remarks: {r['remarks']}.
+8. Click the "Record payment" button at the bottom of the dialog (not the page
+   button behind the dialog).
+9. Verify the dialog closes and the receipts table shows a row for
+   "{r['customer']}" with a number containing "RC" and amount {r['amount']}.
+10. If a red message appears, fix only the mentioned field and click Record payment again.
+
+Finish and say "RECEIPT {number} OK" when the receipt row is visible.
+"""
+
+
+def credit_note_task(number: int, cn: dict) -> str:
+    item_steps = []
+    for idx, (name, hsn, unit, qty, rate, gst) in enumerate(cn["items"]):
+        where = (
+            'In the first row of the "Items being credited" table'
+            if idx == 0
+            else 'Click the "Add item" button, then in the new row'
+        )
+        item_steps.append(
+            f"""   {idx + 1}) {where}: Item name "{name}", HSN/SAC "{hsn}",
+       Unit "{unit}", Qty {qty}, Rate {rate}, GST % {gst}."""
+        )
+    if cn["against_invoice"]:
+        invoice_step = (
+            '3. In "Against invoice" choose the FIRST open invoice listed for this customer\n'
+            '   (number contains "INV", balance shown is greater than ₹200).'
+        )
+    else:
+        invoice_step = '3. Leave "Against invoice" as "— Standalone (no invoice) —".'
+    return f"""
+Open {APP_URL}/credit-notes/new
+
+Create ONE credit note:
+1. In the "Customer *" dropdown select "{cn['customer']}".
+2. Wait for the form to load.
+{invoice_step}
+4. Reason: "{cn['reason']}".
+5. Fill the item rows:
+{chr(10).join(item_steps)}
+6. Leave all totals and other fields at their defaults.
+7. Click the "Save credit note" button at the top right.
+8. Verify it saved: the credit note detail page should open with a number
+   containing "CN" and show the customer "{cn['customer']}".
+9. If a red validation message appears, fix only the mentioned field and save again.
+
+Do not edit any invoice. Finish and say "CREDIT NOTE {number} OK" when the
+detail page shows the saved credit note.
+"""
+
+
+def debit_note_task(number: int, dbn: dict) -> str:
+    item_steps = []
+    for idx, (name, hsn, unit, qty, rate, gst) in enumerate(dbn["items"]):
+        where = (
+            'In the first row of the "Items being debited" table'
+            if idx == 0
+            else 'Click the "Add item" button, then in the new row'
+        )
+        item_steps.append(
+            f"""   {idx + 1}) {where}: Item name "{name}", HSN/SAC "{hsn}",
+       Unit "{unit}", Qty {qty}, Rate {rate}, GST % {gst}."""
+        )
+    return f"""
+Open {APP_URL}/debit-notes/new
+
+Create ONE debit note:
+1. In the "Supplier *" dropdown select "{dbn['supplier']}".
+2. Leave "Debit Note Date" at its default value.
+3. Reason: "{dbn['reason']}".
+4. Fill the item rows:
+{chr(10).join(item_steps)}
+5. Leave all totals and other fields at their defaults.
+6. Click the "Save debit note" button at the top right.
+7. Verify it saved: the debit note detail page should open with a number
+   containing "DBN" and show the supplier "{dbn['supplier']}".
+8. If a red validation message appears, fix only the mentioned field and save again.
+
+Finish and say "DEBIT NOTE {number} OK" when the detail page shows the saved
+debit note.
 """
 
 
@@ -412,6 +657,16 @@ Open {APP_URL}/ and verify the dashboard:
 - The "Payment reminders" panel is visible.
 - Dashboard cards load and there is no "Unexpected Application Error".
 
+Then verify every document list shows the records created in this run:
+- {APP_URL}/quotations - at least one row for "Sharma Hardware Store".
+- {APP_URL}/invoices - at least one row for "Sharma Hardware Store".
+- {APP_URL}/proforma-invoices - at least one row for "Sharma Hardware Store".
+- {APP_URL}/purchase-orders - at least one row for "Bharat Fasteners Pvt Ltd".
+- {APP_URL}/delivery-notes - at least one row for "Sharma Hardware Store".
+- {APP_URL}/receipts - at least one row for "Sharma Hardware Store".
+- {APP_URL}/credit-notes - at least one row for "Sharma Hardware Store".
+- {APP_URL}/debit-notes - at least one row for "Bharat Fasteners Pvt Ltd".
+
 Then open {APP_URL}/reports and verify:
 - The tabs "Quotation sales", "GST summary" and "Expenses" exist.
 - The "Your report in plain language" card is visible.
@@ -420,7 +675,7 @@ Then open {APP_URL}/products and verify "Hex Nut M8" appears in the table.
 Then open {APP_URL}/customers and verify "Sharma Hardware Store" appears.
 Then open {APP_URL}/notifications and verify the page loads.
 
-Give a short PASS/FAIL summary for each of the five checks.
+Give a short PASS/FAIL summary for every check above.
 Do not change any data.
 """
 
@@ -495,11 +750,23 @@ async def main() -> None:
     tasks.append(("Add 5 customers", customers_task()))
     tasks.append(("Add 5 suppliers", suppliers_task()))
     for i, q in enumerate(QUOTATIONS, start=1):
-        tasks.append((f"Add quotation {i}/5", quotation_task(i, q)))
+        tasks.append((f"Add quotation {i}/{len(QUOTATIONS)}", quotation_task(i, q)))
     for i, inv in enumerate(INVOICES, start=1):
-        tasks.append((f"Add invoice {i}/5", invoice_task(i, inv)))
+        tasks.append((f"Add invoice {i}/{len(INVOICES)}", invoice_task(i, inv)))
+    for i, p in enumerate(PROFORMAS, start=1):
+        tasks.append((f"Add proforma invoice {i}/{len(PROFORMAS)}", proforma_task(i, p)))
+    for i, po in enumerate(PURCHASE_ORDERS, start=1):
+        tasks.append((f"Add purchase order {i}/{len(PURCHASE_ORDERS)}", purchase_order_task(i, po)))
+    for i, dn in enumerate(DELIVERY_NOTES, start=1):
+        tasks.append((f"Add delivery note {i}/{len(DELIVERY_NOTES)}", delivery_note_task(i, dn)))
+    for i, r in enumerate(RECEIPTS, start=1):
+        tasks.append((f"Add payment receipt {i}/{len(RECEIPTS)}", receipt_task(i, r)))
+    for i, cn in enumerate(CREDIT_NOTES, start=1):
+        tasks.append((f"Add credit note {i}/{len(CREDIT_NOTES)}", credit_note_task(i, cn)))
+    for i, dbn in enumerate(DEBIT_NOTES, start=1):
+        tasks.append((f"Add debit note {i}/{len(DEBIT_NOTES)}", debit_note_task(i, dbn)))
     tasks.append(("Add 5 expenses", expenses_task()))
-    tasks.append(("Verify dashboard/reports", VERIFY_TASK))
+    tasks.append(("Verify dashboard, lists and reports", VERIFY_TASK))
 
     passed, failed = 0, 0
     try:
