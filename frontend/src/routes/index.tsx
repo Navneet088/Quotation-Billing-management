@@ -101,6 +101,7 @@ export const router = createBrowserRouter([
       { path: 'invoices/:id', element: lazyPage(() => import('@/pages/InvoiceDetailPage')) },
       { path: 'invoices/:id/edit', element: lazyPage(() => import('@/pages/InvoiceEditorPage')) },
       { path: 'receipts', element: lazyPage(() => import('@/pages/ReceiptsPage')) },
+      { path: 'receipts/new', element: lazyPage(() => import('@/pages/ReceiptsPage')) },
       { path: 'proforma-invoices', element: lazyPage(() => import('@/pages/ProformaInvoicesPage')) },
       { path: 'proforma-invoices/new', element: lazyPage(() => import('@/pages/ProformaEditorPage')) },
       { path: 'proforma-invoices/:id', element: lazyPage(() => import('@/pages/ProformaDetailPage')) },

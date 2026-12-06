@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, Plus, Wallet, Ban, Download, Search } from 'lucide-react';
 import { api, ApiError, ApiList } from '@/services/api';
 import { Button, buttonVariants } from '@/components/ui/button';
@@ -16,11 +16,23 @@ import { toast } from '@/store/toasts';
 
 export default function ReceiptsPage() {
   const qc = useQueryClient();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const isNewRoute = /\/receipts\/new\/?$/.test(location.pathname);
   const [params, setParams] = useSearchParams();
   const [search, setSearch] = useState(params.get('q') ?? '');
   const page = Number(params.get('page') ?? '1');
-  const [payOpen, setPayOpen] = useState(false);
+  const [payOpen, setPayOpen] = useState(isNewRoute);
   const [cancelling, setCancelling] = useState<PaymentReceipt | null>(null);
+
+  useEffect(() => {
+    if (isNewRoute) setPayOpen(true);
+  }, [isNewRoute]);
+
+  const closePay = () => {
+    setPayOpen(false);
+    if (isNewRoute) navigate('/receipts', { replace: true });
+  };
 
   const setParam = (key: string, value: string) =>
     setParams((p) => {
@@ -177,7 +189,7 @@ export default function ReceiptsPage() {
         )}
       </div>
 
-      <RecordPaymentDialog open={payOpen} onClose={() => setPayOpen(false)} presetCustomerId={customerFilter || undefined} />
+      <RecordPaymentDialog open={payOpen} onClose={closePay} presetCustomerId={customerFilter || undefined} />
 
       <ConfirmDialog
         open={!!cancelling}
