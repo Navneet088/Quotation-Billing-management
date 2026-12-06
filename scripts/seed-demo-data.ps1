@@ -215,6 +215,17 @@ $invoices = @(
       @{ name = 'Modular workstations'; description = '1200mm workstations with cable management'; hsnSac = '940310'; unit = 'NOS'; quantity = 10; rate = 12500; gstRate = 18 },
       @{ name = 'Installation & site supervision'; description = 'Advance milestone'; hsnSac = '995411'; unit = 'LOT'; quantity = 1; rate = 25000; gstRate = 18 }
     )
+  },
+  @{
+    # Deliberately past its due date so the dashboard "Payment reminders"
+    # automation has an overdue invoice to draft follow-ups for.
+    customer = 'Chennai Fabrics & Co'; status = 'UNPAID'
+    date = (Get-Date).AddDays(-45).ToString('yyyy-MM-dd'); dueDate = (Get-Date).AddDays(-15).ToString('yyyy-MM-dd')
+    paymentTerms = 'Net 20'; notes = 'Overdue balance - reminder automation demo.'; terms = 'Pay by NEFT/UPI.'
+    items = @(
+      @{ name = 'Cotton formal shirts'; description = 'Light blue, embroidered logo'; hsnSac = '620520'; unit = 'NOS'; quantity = 60; rate = 850; discountPct = 5; gstRate = 12 },
+      @{ name = 'Cotton trousers'; description = 'Navy blue, regular fit'; hsnSac = '620342'; unit = 'NOS'; quantity = 60; rate = 1150; discountPct = 5; gstRate = 12 }
+    )
   }
 )
 

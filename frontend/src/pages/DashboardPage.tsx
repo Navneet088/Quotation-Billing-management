@@ -15,6 +15,7 @@ import { Input } from '@/components/ui/input';
 import { num } from '@/types/documents';
 import { useT, type TranslationKey } from '@/lib/i18n';
 import ReminderDraftsDialog from '@/components/documents/ReminderDraftsDialog';
+import RecordPaymentDialog from '@/components/documents/RecordPaymentDialog';
 
 interface RecentQuotation {
   id: string;
@@ -270,20 +271,45 @@ export default function DashboardPage() {
         <StatCard icon={TrendingUp} label="Conversion Rate" value={`${c.conversionRate}%`} sub={`${c.acceptedQuotations} ${t('accepted')}`} tone="violet" to="/quotations?status=ACCEPTED" />
       </div>
 
-      {/* Overdue invoices + reminder panel */}
-      {needsAttention && (
-        <div className="rounded-lg border border-red-200 bg-red-50/60 shadow-sm dark:border-red-900/60 dark:bg-red-900/15">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-red-200/70 px-4 py-2.5 dark:border-red-900/40">
-            <h3 className="flex items-center gap-2 text-sm font-semibold text-red-800 dark:text-red-200">
-              <AlertTriangle size={15} /> Needs attention · {overdue.length} overdue invoice{overdue.length > 1 ? 's' : ''}
-            </h3>
-            <div className="flex flex-wrap items-center gap-3">
+      {/* Payment reminders automation — always visible so the feature is discoverable */}
+      <div
+        className={cn(
+          'rounded-lg border shadow-sm',
+          needsAttention
+            ? 'border-red-200 bg-red-50/60 dark:border-red-900/60 dark:bg-red-900/15'
+            : 'border-slate-200 bg-white/90 dark:border-slate-800 dark:bg-slate-900/80',
+        )}
+      >
+        <div
+          className={cn(
+            'flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2.5',
+            needsAttention ? 'border-red-200/70 dark:border-red-900/40' : 'border-slate-100/80 dark:border-slate-800',
+          )}
+        >
+          <h3 className={cn('flex items-center gap-2 text-sm font-semibold', needsAttention ? 'text-red-800 dark:text-red-200' : 'text-slate-700 dark:text-slate-200')}>
+            <Sparkles size={15} /> Payment reminders
+            {needsAttention && (
+              <span className="rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-semibold text-red-700 dark:bg-red-900/40 dark:text-red-200">
+                {overdue.length} overdue invoice{overdue.length > 1 ? 's' : ''}
+              </span>
+            )}
+          </h3>
+          <div className="flex flex-wrap items-center gap-3">
+            {needsAttention && (
               <span className="text-xs font-medium text-red-700 dark:text-red-300">{formatMoney(totalOverdue)} pending</span>
-              <Button size="sm" variant="outline" onClick={() => setDrafting([])}>
-                <Sparkles size={13} /> Draft reminders
-              </Button>
-            </div>
+            )}
+            <Button size="sm" variant="outline" onClick={() => setDrafting([])}>
+              <Sparkles size={13} /> Draft reminders
+            </Button>
           </div>
+        </div>
+        {overdueLoading ? (
+          <p className="px-4 py-3 text-sm text-slate-400">Checking overdue invoices…</p>
+        ) : isError ? (
+          <p className="px-4 py-3 text-sm text-slate-500 dark:text-slate-400">
+            Could not check overdue invoices — reminder drafts are still available.
+          </p>
+        ) : needsAttention ? (
           <ul className="divide-y divide-red-200/60 dark:divide-red-900/40">
             {overdue.map((inv: any) => (
               <li key={inv.id} className="flex flex-wrap items-center gap-2 px-4 py-2 text-sm">
@@ -302,13 +328,19 @@ export default function DashboardPage() {
               </li>
             ))}
           </ul>
+        ) : (
+          <p className="px-4 py-3 text-sm text-slate-500 dark:text-slate-400">
+            No overdue invoices right now — reminder drafts will be ready automatically when an invoice crosses its due date.
+          </p>
+        )}
+        {needsAttention && (
           <div className="px-4 py-2">
             <Link to="/invoices?status=OVERDUE" className="text-xs font-medium text-blue-600 hover:underline dark:text-blue-400">
               View all overdue invoices →
             </Link>
           </div>
-        </div>
-      )}
+        )}
+      </div>
 
       {/* Backup reminder */}
       {backupStale ? (
@@ -369,6 +401,9 @@ export default function DashboardPage() {
         onClose={() => setDrafting(null)}
         invoiceIds={drafting && drafting.length > 0 ? drafting : undefined}
       />
+
+      {/* Record payment dialog (from an overdue invoice) */}
+      <RecordPaymentDialog open={!!paying} onClose={() => setPaying(null)} fixedInvoice={paying} />
     </div>
   );
 }

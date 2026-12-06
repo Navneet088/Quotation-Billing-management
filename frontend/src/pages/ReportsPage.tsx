@@ -195,9 +195,149 @@ export default function ReportsPage() {
         ))}
       </div>
 
+      {tab === 'sales' && <AiSummaryCard kind="sales" from={range.from} to={range.to} />}
+      {tab === 'gst' && <AiSummaryCard kind="gst" from={range.from} to={range.to} />}
+      {tab === 'expenses' && <AiSummaryCard kind="expenses" from={range.from} to={range.to} />}
+
       {tab === 'sales' && <SalesTab data={sales.data} isLoading={sales.isLoading} />}
       {tab === 'gst' && <GstTab data={gst.data} isLoading={gst.isLoading} />}
       {tab === 'expenses' && <ExpensesTab data={expenses.data} isLoading={expenses.isLoading} />}
+    </div>
+  );
+}
+
+interface AiSummary {
+  kind: Tab;
+  language: 'EN' | 'HINGLISH';
+  summary: string;
+  highlights: string[];
+  source: 'ai' | 'template';
+  aiConfigured: boolean;
+  model: string;
+  generatedAt: string;
+}
+
+/**
+ * Plain-language summary of the active report. The backend writes it with an
+ * LLM when a key is configured and with deterministic templates otherwise, so
+ * this card is never empty or broken.
+ */
+function AiSummaryCard({ kind, from, to }: { kind: Tab; from: string; to: string }) {
+  const settings = useQuery({
+    queryKey: ['settings'],
+    queryFn: () => api.get<{ aiLanguage?: string }>('/settings'),
+  });
+  const [override, setOverride] = useState<'EN' | 'HINGLISH' | null>(null);
+  const language = override ?? (settings.data?.aiLanguage === 'HINGLISH' ? 'HINGLISH' : 'EN');
+
+  const summary = useQuery({
+    queryKey: ['ai', 'report-summary', kind, from, to, language],
+    queryFn: () => api.get<AiSummary>('/ai/report-summary', { kind, from, to, language }),
+    staleTime: 30 * 60 * 1000,
+    // Wait for the saved language preference so we don't generate twice.
+    enabled: settings.isFetched || settings.isError,
+  });
+
+  const copy = async () => {
+    if (!summary.data) return;
+    const text = [summary.data.summary, '', ...summary.data.highlights.map((h) => `• ${h}`)].join('\n');
+    try {
+      await navigator.clipboard.writeText(text);
+      toast.success('Summary copied');
+    } catch {
+      toast.error('Could not copy', 'Your browser blocked clipboard access.');
+    }
+  };
+
+  return (
+    <div className="mb-4 rounded-lg border border-violet-200 bg-gradient-to-br from-violet-50 to-white p-4 shadow-sm dark:border-violet-900/60 dark:from-violet-950/30 dark:to-slate-800">
+      <div className="mb-2 flex flex-wrap items-center gap-2">
+        <span className="flex h-6 w-6 items-center justify-center rounded-full bg-violet-600 text-white">
+          <Sparkles size={13} />
+        </span>
+        <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">Your report in plain language</h3>
+        {summary.data && (
+          <span
+            className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
+              summary.data.source === 'ai'
+                ? 'bg-violet-100 text-violet-700 dark:bg-violet-900/40 dark:text-violet-200'
+                : 'bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-300'
+            }`}
+            title={
+              summary.data.source === 'ai'
+                ? `Written by ${summary.data.model}`
+                : 'Rule-based summary — add an AI key in Settings for tailored wording'
+            }
+          >
+            {summary.data.source === 'ai' ? 'AI written' : 'Smart summary'}
+          </span>
+        )}
+        <div className="ml-auto flex items-center gap-1.5">
+          <div className="flex overflow-hidden rounded-md border border-slate-300 dark:border-slate-600">
+            {([['EN', 'EN'], ['HINGLISH', 'Hinglish']] as ['EN' | 'HINGLISH', string][]).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setOverride(key)}
+                className={`px-2 py-1 text-[11px] font-medium transition-colors ${
+                  language === key
+                    ? 'bg-violet-600 text-white'
+                    : 'bg-transparent text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-700'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <Button size="sm" variant="ghost" onClick={copy} disabled={!summary.data} title="Copy summary">
+            <Copy size={13} />
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => summary.refetch()}
+            disabled={summary.isFetching}
+            title="Regenerate summary"
+          >
+            {summary.isFetching ? <Loader2 size={13} className="animate-spin" /> : <RefreshCw size={13} />}
+          </Button>
+        </div>
+      </div>
+
+      {summary.isLoading && (
+        <div className="space-y-2 py-1">
+          <div className="h-3 w-11/12 animate-pulse rounded bg-violet-100 dark:bg-violet-900/30" />
+          <div className="h-3 w-9/12 animate-pulse rounded bg-violet-100 dark:bg-violet-900/30" />
+        </div>
+      )}
+
+      {summary.isError && (
+        <div className="flex flex-wrap items-center gap-2 text-sm text-slate-600 dark:text-slate-300">
+          Summary is not available right now.
+          <Button size="sm" variant="outline" onClick={() => summary.refetch()}>Try again</Button>
+        </div>
+      )}
+
+      {summary.data && (
+        <>
+          <p className="text-sm leading-relaxed text-slate-700 dark:text-slate-200">{summary.data.summary}</p>
+          {summary.data.highlights.length > 0 && (
+            <ul className="mt-2 grid gap-x-6 gap-y-1 text-xs text-slate-600 dark:text-slate-300 sm:grid-cols-2">
+              {summary.data.highlights.map((h, i) => (
+                <li key={i} className="flex gap-1.5">
+                  <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-violet-500" />
+                  <span>{h}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          <p className="mt-2 text-[11px] text-slate-400">
+            {summary.data.source === 'ai'
+              ? `Generated by ${summary.data.model} · ${formatDate(summary.data.generatedAt)}`
+              : 'Generated from your saved numbers — no invoice data leaves this server.'}
+          </p>
+        </>
+      )}
     </div>
   );
 }

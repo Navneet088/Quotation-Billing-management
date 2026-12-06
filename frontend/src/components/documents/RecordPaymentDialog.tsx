@@ -56,9 +56,14 @@ export default function RecordPaymentDialog({
     queryFn: () => api.get<{ items: Invoice[] }>('/invoices?limit=100&sort=date&order=desc&status=PARTIALLY_PAID&customerId=' + customerId),
     enabled: open && Boolean(customerId),
   });
+  const overdue = useQuery({
+    queryKey: ['invoices', 'overdue', customerId],
+    queryFn: () => api.get<{ items: Invoice[] }>('/invoices?limit=100&sort=date&order=desc&status=OVERDUE&customerId=' + customerId),
+    enabled: open && Boolean(customerId),
+  });
   const openInvoices = useMemo(
-    () => [...(unpaid.data?.items ?? []), ...(partial.data?.items ?? [])].filter((i) => !fixedInvoice || i.id === fixedInvoice.id),
-    [unpaid.data, partial.data, fixedInvoice],
+    () => [...(unpaid.data?.items ?? []), ...(partial.data?.items ?? []), ...(overdue.data?.items ?? [])].filter((i) => !fixedInvoice || i.id === fixedInvoice.id),
+    [unpaid.data, partial.data, overdue.data, fixedInvoice],
   );
 
   useEffect(() => {
