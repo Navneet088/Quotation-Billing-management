@@ -293,7 +293,7 @@ def suppliers_task() -> str:
    - Contact Person: {s['contact']}
    - Mobile: {s['mobile']}
    - Email: {s['email']}
-   - GSTIN: {s['gstin']}
+   - GSTIN: {s['gstin']} (type it in UPPERCASE)
    - State: {s['state']}
    - State Code: {s['code']}
    - City: {s['city']}
@@ -307,6 +307,13 @@ Open {APP_URL}/suppliers
 
 Add these 5 suppliers one by one:
 {chr(10).join(steps)}
+
+Rules if a red validation message appears:
+- "Invalid GSTIN" means the format is wrong or it is lowercase. Clear the field
+  and type the 15 characters again in UPPERCASE (for example {SUPPLIERS[0]['gstin']}).
+- GSTIN is optional for suppliers. If it still fails, clear the GSTIN field
+  completely and submit again - the supplier must still be created.
+- If a supplier was not saved, retry that supplier once before moving on.
 
 After all 5 are saved, verify that the table contains all five names:
 {", ".join(s["name"] for s in SUPPLIERS)}
