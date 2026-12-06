@@ -23,3 +23,7 @@ pgdata/
 Thumbs.db
 .vscode/
 .idea/
+
+# Python test tooling
+__pycache__/
+*.pyc

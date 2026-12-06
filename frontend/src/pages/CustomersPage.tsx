@@ -47,7 +47,7 @@ const customerSchema = z.object({
   alternateMobile: z.string().optional(),
   email: z.string().email('Invalid email').optional().or(z.literal('')),
   gstRegistered: z.enum(['YES', 'NO', 'UNKNOWN']).default('UNKNOWN'),
-  gstin: z.string().regex(/^$|^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][0-9A-Z]Z[0-9A-Z]$/, 'Invalid GSTIN (e.g. 27ABCDE1234F1Z5)').optional(),
+  gstin: z.string().trim().toUpperCase().regex(/^$|^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][0-9A-Z]Z[0-9A-Z]$/, 'Invalid GSTIN (e.g. 27ABCDE1234F1Z5)').optional(),
   customerType: z.enum(['B2B', 'B2C', 'EXPORT', 'OTHER']).default('B2C'),
   billingAddress: z.string().optional(),
   shippingAddress: z.string().optional(),
