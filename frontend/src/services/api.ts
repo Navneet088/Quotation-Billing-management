@@ -1,4 +1,4 @@
-import axios, { AxiosError } from 'axios';
+import axios, { AxiosError, InternalAxiosRequestConfig } from 'axios';
 import { enqueueMutation, isNetworkError } from '@/offline/queue';
 
 // Dev: talks to the local API server. Production build (no VITE_API_URL):
@@ -21,16 +21,35 @@ axiosInstance.interceptors.request.use((config) => {
   return config;
 });
 
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
 // On an auth rejection, drop the stale token and send the user to /login.
+// Reads are retried twice on transient failures (network blip, cold database,
+// 502/503/504) so a temporary server hiccup does not turn into an error dialog.
+// Writes are never retried here - a timeout may happen after the row was saved.
 axiosInstance.interceptors.response.use(
   (res) => res,
-  (err: AxiosError) => {
+  async (err: AxiosError) => {
     if (err.response?.status === 401 && !String(err.config?.url ?? '').includes('/auth/')) {
       try { localStorage.removeItem('auth_token'); } catch { /* ignore */ }
       if (window.location.pathname !== '/login') {
         window.location.assign(`/login?from=${encodeURIComponent(window.location.pathname)}`);
       }
     }
+
+    const config = err.config as (InternalAxiosRequestConfig & { _retryCount?: number }) | undefined;
+    const method = (config?.method ?? 'get').toLowerCase();
+    const status = err.response?.status;
+    const transient = !err.response || status === 502 || status === 503 || status === 504;
+    const aborted = err.code === 'ERR_CANCELED' || config?.signal?.aborted === true;
+    const attempt = config?._retryCount ?? 0;
+
+    if (config && method === 'get' && transient && !aborted && attempt < 2) {
+      config._retryCount = attempt + 1;
+      await sleep(400 * config._retryCount);
+      return axiosInstance.request(config);
+    }
+
     return Promise.reject(err);
   },
 );
