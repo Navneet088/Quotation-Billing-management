@@ -6,7 +6,7 @@ import { formatMoney, formatDate, formatDateTime } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, Skeleton, Badge } from '@/components/ui/card';
 import { PageHeader, StatusBadge } from '@/components/ui/common';
-import { Table, THead, TBody, TR, TH, TD, TableSkeleton } from '@/components/ui/table';
+import { Table, THead, TBody, TR, TH, TD } from '@/components/ui/table';
 import type { Customer } from './CustomersPage';
 
 interface CustomerDetail extends Customer {
@@ -108,7 +108,7 @@ export default function CustomerDetailPage() {
         <Card>
           <CardHeader><CardTitle className="flex items-center gap-2"><Receipt size={14} /> Recent invoices</CardTitle></CardHeader>
           {data.recent.invoices.length === 0 ? (
-            <TableSkeleton rows={2} cols={3} />
+            <p className="px-4 py-6 text-center text-xs text-slate-400">No invoices recorded for this customer.</p>
           ) : (
             <Table>
               <THead><TR><TH>Number</TH><TH>Date</TH><TH>Status</TH><TH className="text-right">Total</TH></TR></THead>
@@ -129,7 +129,7 @@ export default function CustomerDetailPage() {
         <Card>
           <CardHeader><CardTitle className="flex items-center gap-2"><FileText size={14} /> Recent quotations</CardTitle></CardHeader>
           {data.recent.quotations.length === 0 ? (
-            <TableSkeleton rows={2} cols={3} />
+            <p className="px-4 py-6 text-center text-xs text-slate-400">No quotations recorded for this customer.</p>
           ) : (
             <Table>
               <THead><TR><TH>Number</TH><TH>Date</TH><TH>Status</TH><TH className="text-right">Total</TH></TR></THead>
