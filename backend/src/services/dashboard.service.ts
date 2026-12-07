@@ -2,6 +2,7 @@ import { Prisma, InvoiceStatus, PurchaseOrderStatus } from '@prisma/client';
 import { prisma } from '../config/prisma';
 import { currentBusinessId } from '../config/tenant';
 import { refreshOverdueInvoices } from './invoice.service';
+import { expireQuotations } from './quotation.service';
 import { parseRangeDate } from './report.service';
 
 const ACTIVE_INVOICE = { deletedAt: null, status: { notIn: ['DRAFT', 'CANCELLED'] as InvoiceStatus[] } };
@@ -40,7 +41,7 @@ export interface DashboardRange {
 export async function getDashboard(businessId = currentBusinessId(), range: DashboardRange = {}) {
   const today = startOfToday();
   const twelveMonthsAgo = monthsAgo(11);
-  await refreshOverdueInvoices();
+  await Promise.all([refreshOverdueInvoices(), expireQuotations(businessId)]);
 
   const [
     quotationsToday,
@@ -84,8 +85,11 @@ export async function getDashboard(businessId = currentBusinessId(), range: Dash
     : undefined;
   const quotationBase = { businessId, deletedAt: null as null, ...(quotationDateFilter ? { date: quotationDateFilter } : {}) };
 
-  const [totalQuotations, totalQuotationValue, quotationStatusGroups, recentQuotations] = await Promise.all([
+  const [totalQuotations, totalQuotationValue, totalQuotationValueAll, quotationStatusGroups, recentQuotations, quotationMonthlyRows] = await Promise.all([
     prisma.quotation.count({ where: quotationBase }),
+    // "Total value" intentionally excludes drafts: a draft is not a commitment
+    // shown to the customer. This rule is printed under the dashboard KPI.
+    prisma.quotation.aggregate({ where: { ...quotationBase, status: { not: 'DRAFT' } }, _sum: { grandTotal: true } }),
     prisma.quotation.aggregate({ where: quotationBase, _sum: { grandTotal: true } }),
     prisma.quotation.groupBy({
       by: ['status'],
@@ -98,6 +102,10 @@ export async function getDashboard(businessId = currentBusinessId(), range: Dash
       orderBy: { createdAt: 'desc' },
       take: 6,
       include: { customer: { select: { name: true } } },
+    }),
+    prisma.quotation.findMany({
+      where: { businessId, deletedAt: null, status: { not: 'DRAFT' }, date: { gte: twelveMonthsAgo } },
+      select: { date: true, grandTotal: true, status: true },
     }),
   ]);
 
@@ -153,12 +161,22 @@ export async function getDashboard(businessId = currentBusinessId(), range: Dash
           : 0,
       totalQuotations,
       totalQuotationValue: totalQuotationValue._sum.grandTotal ?? 0,
+      totalQuotationValueAll: totalQuotationValueAll._sum.grandTotal ?? 0,
       quotationStatusCounts,
     },
     charts: {
       monthlySales: toSeries(monthlySalesRows),
       monthlyPurchases: toSeries(purchasesMonthly),
       monthlyCollections: toSeries(collectionsMonthly),
+      quotationMonthly: toSeries(
+        quotationMonthlyRows.reduce<{ month: string; total: string }[]>((rows, row) => {
+          const key = `${row.date.getFullYear()}-${String(row.date.getMonth() + 1).padStart(2, '0')}`;
+          const existing = rows.find((r) => r.month === key);
+          if (existing) existing.total = String(Number(existing.total) + Number(row.grandTotal));
+          else rows.push({ month: key, total: String(row.grandTotal) });
+          return rows;
+        }, []),
+      ),
       invoiceStatus: statusBreakdown.map((s) => ({ status: s.status, count: s._count._all, total: Number(s._sum.grandTotal ?? 0) })),
     },
     recentQuotations: recentQuotations.map((r) => ({

@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button';
 import { useQueryClient } from '@tanstack/react-query';
 
 interface LoginResponse {
-  token: string | null;
+  token?: string | null;
   authEnabled: boolean;
   hasBusinessProfile?: boolean;
 }
@@ -39,12 +39,9 @@ export default function LoginPage() {
     setPending(true);
     try {
       const res = await api.post<LoginResponse>('/auth/login', { email, password });
-      if (!res.token) {
-        setError('Sign-in did not return a session. Check that AUTH_ENABLED=true and the owner credentials are configured.');
-        return;
-      }
-      localStorage.setItem('auth_token', res.token);
-      qc.invalidateQueries();
+      // The server stores the session in an httpOnly cookie; no token is kept
+      // in localStorage. Clear cached data so every screen re-reads the new tenant.
+      qc.clear();
       if (res.hasBusinessProfile === false) {
         navigate('/company?onboarding=1', { replace: true });
       } else {

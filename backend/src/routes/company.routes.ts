@@ -89,7 +89,8 @@ router.put(
     });
     recordAudit({ action: 'UPDATE', entity: 'Business', entityId: profile.id, summary: `Updated business profile ${profile.name}`, req });
     await notify({ title: 'Business profile updated', message: 'Your company details are up to date.', type: 'SYSTEM', req });
-    res.json(profile);
+    // Return the decrypted view so the owner can keep editing the full number.
+    res.json(await getProfile(businessId(req)));
   }),
 );
 

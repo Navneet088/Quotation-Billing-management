@@ -4,12 +4,15 @@ import { env } from '../config/env';
 import { prisma } from '../config/prisma';
 import { ensureDefaultAuth } from '../services/auth.service';
 import { DEFAULT_BUSINESS_ID, DEFAULT_USER_ID, tenantStore, type TenantContext } from '../config/tenant';
+import { ensureCsrfCookie, readCookie, SESSION_COOKIE } from '../utils/cookies';
 
 declare global {
   // eslint-disable-next-line @typescript-eslint/no-namespace
   namespace Express {
     interface Request {
       auth?: TenantContext;
+      /** How this request proved its identity — cookie requests need CSRF. */
+      authMethod?: 'cookie' | 'bearer' | 'offline';
     }
   }
 }
@@ -38,16 +41,19 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
     if (!env.AUTH_ENABLED) {
       const { user, business } = await resolveDefaultAuth();
       context = { userId: user.id, businessId: business.id, email: user.email };
+      req.authMethod = 'offline';
     } else {
       const header = req.headers.authorization;
-      // File downloads (PDFs, Excel exports, uploads) open via browser navigation,
-      // which cannot send headers — accept the JWT as a query parameter there.
-      const queryToken = typeof req.query.token === 'string' ? req.query.token : undefined;
-      const token = header?.startsWith('Bearer ') ? header.slice(7) : queryToken;
+      const bearer = header?.startsWith('Bearer ') ? header.slice(7) : undefined;
+      // Browser navigation (PDFs, exports, <img> tags) authenticates with the
+      // httpOnly session cookie. API clients may still use a Bearer token.
+      const cookieToken = readCookie(req, SESSION_COOKIE);
+      const token = bearer ?? cookieToken;
       if (!token) {
         res.status(401).json({ error: 'Authentication required' });
         return;
       }
+      req.authMethod = bearer ? 'bearer' : 'cookie';
 
       let payload: jwt.JwtPayload;
       try {
@@ -78,6 +84,8 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
         return;
       }
       context = { userId: user.id, businessId: user.business.id, email: user.email };
+      // Make sure an existing cookie session also has a CSRF token to echo.
+      if (req.authMethod === 'cookie') ensureCsrfCookie(req, res);
     }
 
     req.auth = context;

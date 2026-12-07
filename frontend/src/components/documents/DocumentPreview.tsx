@@ -37,6 +37,8 @@ export interface DocumentPreviewData {
   /** Quantity-only documents (delivery notes): hide pricing columns and totals. */
   hidePricing?: boolean;
   reference?: string | null;
+  /** Controls the amount-in-words language, independent of the UI language. */
+  language?: 'EN' | 'HI';
 }
 
 /** A4-proportioned printable preview shared by every document page. */
@@ -207,7 +209,9 @@ export default function DocumentPreview({ doc, company }: { doc: DocumentPreview
       )}
 
       {!hidePricing && (
-        <p className="mt-3 text-xs italic text-slate-500">Amount in words: {rupeesInWords(Number(doc.grandTotal))}</p>
+        <p className="mt-3 text-xs italic text-slate-500">
+          {doc.language === 'HI' ? 'राशि शब्दों में' : 'Amount in words'}: {rupeesInWords(Number(doc.grandTotal), doc.language)}
+        </p>
       )}
       {hidePricing && doc.reference && (
         <p className="mt-3 text-xs italic text-slate-500">{doc.reference}</p>

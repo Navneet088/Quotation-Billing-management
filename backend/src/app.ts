@@ -8,6 +8,7 @@ import { prisma } from './config/prisma';
 import { requireAuth } from './middleware/auth';
 import { errorHandler, notFoundHandler } from './middleware/error';
 import { asyncHandler } from './utils/http';
+import { requireCsrf } from './utils/cookies';
 import {
   contentTypeForKey,
   isSafeStorageKey,
@@ -90,6 +91,9 @@ export function createApp() {
   // All business routers mount below this line (added module by module in later phases).
   const api = express.Router();
   api.use(requireAuth);
+  // Cookie-authenticated writes must echo the CSRF token. Bearer API clients
+  // are exempt because browsers never attach their credentials automatically.
+  api.use(requireCsrf);
 
   api.use('/dashboard', dashboardRoutes);
   api.use('/notifications', notificationRoutes);

@@ -81,13 +81,18 @@ npm run dev:frontend               # http://localhost:5173
 Useful commands:
 
 ```bash
-npm test                           # 40 backend tests (GST, money-flow, AI, storage)
+npm test                           # backend tests (GST, money-flow, AI, storage, cookies, encryption)
 npm run typecheck --workspace backend
 npm run typecheck --workspace frontend
 npm run build --workspace frontend
+npm run prisma:seed --workspace backend   # optional demo workspace (idempotent)
 ```
 
 With `AUTH_ENABLED=false` (the default) the app runs as the bootstrapped owner/business, which is convenient for local demos. Set `AUTH_ENABLED=true` and `OWNER_EMAIL` / `OWNER_PASSWORD_HASH` before any hosted deployment.
+
+Sessions are stored in an httpOnly cookie (`qb_session`) with a double-submit CSRF cookie (`qb_csrf`); nothing is kept in `localStorage`. Set `COOKIE_SAME_SITE=none` and `COOKIE_SECURE=true` only when the SPA and API are on different sites. Bank account numbers are encrypted at rest with `FIELD_ENCRYPTION_KEY` (falling back to `JWT_SECRET`).
+
+Build the quotation-only SRD v2 surface with `VITE_V1_MODE=true npm run build`. Leave it unset to keep the full billing suite visible.
 
 ---
 

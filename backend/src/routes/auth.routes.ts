@@ -6,8 +6,11 @@ import { asyncHandler } from '../utils/http';
 import { validateBody } from '../middleware/validate';
 import { requireAuth } from '../middleware/auth';
 import {
-  getMe, login, logout, register, requestPasswordReset, resendVerification,
-  resetPassword, updateAccount, verifyEmail, verifyMobile,
+  clearCsrfCookie, clearSessionCookie, ensureCsrfCookie, requireCsrf, setSessionCookie,
+} from '../utils/cookies';
+import {
+  deactivateAccount, exportAccount, getMe, login, logout, register, requestPasswordReset,
+  resendVerification, resetPassword, updateAccount, verifyEmail, verifyMobile,
 } from '../services/auth.service';
 
 const router = Router();
@@ -25,6 +28,15 @@ router.get('/status', (_req, res) => res.json({
   version: 2,
 }));
 
+/**
+ * Issues a CSRF token for the current browser. The SPA normally receives one
+ * with login or its first authenticated GET; this endpoint covers edge cases.
+ */
+router.get('/csrf', (req, res) => {
+  const token = ensureCsrfCookie(req, res);
+  res.json({ csrfToken: token });
+});
+
 router.post(
   '/register',
   registerLimiter,
@@ -38,7 +50,12 @@ router.post(
     language: z.enum(['EN', 'HI']).optional(),
   }).refine((v) => v.password === v.confirmPassword, { message: 'Passwords do not match', path: ['confirmPassword'] })),
   asyncHandler(async (req, res) => {
-    res.status(201).json(await register(req.body));
+    const result = await register(req.body);
+    if (result.token) {
+      setSessionCookie(res, result.token);
+      ensureCsrfCookie(req, res);
+    }
+    res.status(201).json(result);
   }),
 );
 
@@ -48,7 +65,12 @@ router.post(
   validateBody(z.object({ email: z.string().email(), password: z.string().min(1) })),
   asyncHandler(async (req, res) => {
     const { email, password } = req.body as { email: string; password: string };
-    res.json(await login(email, password));
+    const result = await login(email, password);
+    if (result.token) {
+      setSessionCookie(res, result.token);
+      ensureCsrfCookie(req, res);
+    }
+    res.json(result);
   }),
 );
 
@@ -59,6 +81,7 @@ router.get('/me', requireAuth, asyncHandler(async (req, res) => {
 router.put(
   '/account',
   requireAuth,
+  requireCsrf,
   validateBody(z.object({
     fullName: z.string().trim().min(2).max(120).optional(),
     email: z.string().trim().email().optional(),
@@ -72,9 +95,36 @@ router.put(
   }),
 );
 
-router.post('/logout', requireAuth, asyncHandler(async (req, res) => {
-  res.json(await logout(req.auth!.userId));
+router.post('/logout', requireAuth, requireCsrf, asyncHandler(async (req, res) => {
+  const result = await logout(req.auth!.userId);
+  clearSessionCookie(res);
+  clearCsrfCookie(res);
+  res.json(result);
 }));
+
+/** One-click JSON export of the owner's complete workspace. */
+router.get('/export', requireAuth, asyncHandler(async (req, res) => {
+  const payload = await exportAccount(req.auth!.userId);
+  res.setHeader('Content-Disposition', `attachment; filename="quotebill-export-${new Date().toISOString().slice(0, 10)}.json"`);
+  res.json(payload);
+}));
+
+/** Permanently closes the login while retaining documents for legal records. */
+router.post(
+  '/deactivate',
+  requireAuth,
+  requireCsrf,
+  validateBody(z.object({
+    password: z.string().min(1),
+    confirmation: z.string(),
+  })),
+  asyncHandler(async (req, res) => {
+    const result = await deactivateAccount(req.auth!.userId, req.body.password, req.body.confirmation);
+    clearSessionCookie(res);
+    clearCsrfCookie(res);
+    res.json(result);
+  }),
+);
 
 router.post(
   '/verify-email',

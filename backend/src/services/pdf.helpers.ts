@@ -25,8 +25,27 @@ function threeDigits(n: number): string {
   return `${h ? `${ONES[h]} Hundred${r ? ' ' : ''}` : ''}${r ? twoDigits(r) : ''}`;
 }
 
-/** Indian numbering: crore / lakh / thousand. Returns "Rupees One Lakh Two Thousand Only". */
-export function amountInWords(value: number): string {
+/** Hindi words for 0–99 (irregular compounds are listed explicitly). */
+const HI_NUMBERS = [
+  'शून्य', 'एक', 'दो', 'तीन', 'चार', 'पाँच', 'छह', 'सात', 'आठ', 'नौ',
+  'दस', 'ग्यारह', 'बारह', 'तेरह', 'चौदह', 'पंद्रह', 'सोलह', 'सत्रह', 'अठारह', 'उन्नीस',
+  'बीस', 'इक्कीस', 'बाईस', 'तेईस', 'चौबीस', 'पच्चीस', 'छब्बीस', 'सत्ताईस', 'अट्ठाईस', 'उनतीस',
+  'तीस', 'इकतीस', 'बत्तीस', 'तैंतीस', 'चौंतीस', 'पैंतीस', 'छत्तीस', 'सैंतीस', 'अड़तीस', 'उनतालीस',
+  'चालीस', 'इकतालीस', 'बयालीस', 'तैंतालीस', 'चौवालीस', 'पैंतालीस', 'छियालीस', 'सैंतालीस', 'अड़तालीस', 'उनचास',
+  'पचास', 'इक्यावन', 'बावन', 'तिरेपन', 'चौवन', 'पचपन', 'छप्पन', 'सत्तावन', 'अट्ठावन', 'उनसठ',
+  'साठ', 'इकसठ', 'बासठ', 'तिरसठ', 'चौंसठ', 'पैंसठ', 'छियासठ', 'सड़सठ', 'अड़सठ', 'उनहत्तर',
+  'सत्तर', 'इकहत्तर', 'बहत्तर', 'तिहत्तर', 'चौहत्तर', 'पचहत्तर', 'छिहत्तर', 'सतहत्तर', 'अठहत्तर', 'उन्नासी',
+  'अस्सी', 'इक्यासी', 'बयासी', 'तिरासी', 'चौरासी', 'पचासी', 'छियासी', 'सत्तासी', 'अट्ठासी', 'नवासी',
+  'नब्बे', 'इक्यानवे', 'बानवे', 'तिरानवे', 'चौरानवे', 'पंचानवे', 'छियानवे', 'सत्तानवे', 'अट्ठानवे', 'निन्यानवे',
+];
+
+function hindiThreeDigits(n: number): string {
+  const h = Math.floor(n / 100);
+  const r = n % 100;
+  return [h ? `${HI_NUMBERS[h]} सौ` : '', r ? HI_NUMBERS[r] : ''].filter(Boolean).join(' ');
+}
+
+function amountInWordsEnglish(value: number): string {
   const n = Math.floor(Math.abs(Number(value).toFixed(2) as unknown as number));
   if (n === 0) return 'Zero';
   const crore = Math.floor(n / 10_000_000);
@@ -41,9 +60,34 @@ export function amountInWords(value: number): string {
   return parts.join(' ');
 }
 
-export function rupeesInWords(value: number): string {
+function amountInWordsHindi(value: number): string {
+  const n = Math.floor(Math.abs(Number(value).toFixed(2) as unknown as number));
+  if (n === 0) return 'शून्य';
+  const crore = Math.floor(n / 10_000_000);
+  const lakh = Math.floor((n % 10_000_000) / 100_000);
+  const thousand = Math.floor((n % 100_000) / 1_000);
+  const rest = n % 1_000;
+  const parts: string[] = [];
+  if (crore) parts.push(`${hindiThreeDigits(crore)} करोड़`);
+  if (lakh) parts.push(`${hindiThreeDigits(lakh)} लाख`);
+  if (thousand) parts.push(`${hindiThreeDigits(thousand)} हज़ार`);
+  if (rest) parts.push(hindiThreeDigits(rest));
+  return parts.join(' ');
+}
+
+/** Indian numbering: crore / lakh / thousand. */
+export function amountInWords(value: number, language: 'EN' | 'HI' = 'EN'): string {
+  return language === 'HI' ? amountInWordsHindi(value) : amountInWordsEnglish(value);
+}
+
+export function rupeesInWords(value: number, language: 'EN' | 'HI' = 'EN'): string {
   const paise = Math.round((Number(value) - Math.floor(Number(value))) * 100);
-  const rupees = amountInWords(value);
+  const rupees = amountInWords(value, language);
+  if (language === 'HI') {
+    return paise > 0
+      ? `रुपये ${rupees} और ${HI_NUMBERS[paise]} पैसे मात्र`
+      : `रुपये ${rupees} मात्र`;
+  }
   return paise > 0 ? `Rupees ${rupees} and ${twoDigits(paise)} Paise Only` : `Rupees ${rupees} Only`;
 }
 
@@ -213,7 +257,6 @@ export function businessToDocCompany(business: Record<string, unknown>): DocComp
     thankYouMessage: (business.thankYouMessage as string | null) ?? null,
   };
 }
-
 
 export function tokenForPublicLink(): string {
   return randomUUID();

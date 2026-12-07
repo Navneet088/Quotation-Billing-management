@@ -8,22 +8,37 @@ export const API_URL = import.meta.env.VITE_API_URL
 
 export const axiosInstance = axios.create({
   baseURL: API_URL,
+  // The httpOnly session cookie is the source of truth for browser sessions.
+  withCredentials: true,
   headers: { 'Content-Type': 'application/json' },
 });
 
-axiosInstance.interceptors.request.use((config) => {
+function readCookie(name: string): string | undefined {
   try {
-    const token = localStorage.getItem('auth_token');
-    if (token) config.headers.Authorization = `Bearer ${token}`;
+    for (const part of document.cookie.split(';')) {
+      const index = part.indexOf('=');
+      if (index < 0) continue;
+      if (part.slice(0, index).trim() === name) return decodeURIComponent(part.slice(index + 1).trim());
+    }
   } catch {
-    /* storage unavailable */
+    /* document unavailable */
+  }
+  return undefined;
+}
+
+axiosInstance.interceptors.request.use((config) => {
+  const method = (config.method ?? 'get').toLowerCase();
+  if (['post', 'put', 'patch', 'delete'].includes(method)) {
+    const csrf = readCookie('qb_csrf');
+    if (csrf) config.headers['X-CSRF-Token'] = csrf;
   }
   return config;
 });
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-// On an auth rejection, drop the stale token and send the user to /login.
+// On an auth rejection, send the user to /login. The session cookie itself is
+// cleared by the server on logout/expiry.
 // Reads are retried twice on transient failures (network blip, cold database,
 // 502/503/504) so a temporary server hiccup does not turn into an error dialog.
 // Writes are never retried here - a timeout may happen after the row was saved.
@@ -31,7 +46,6 @@ axiosInstance.interceptors.response.use(
   (res) => res,
   async (err: AxiosError) => {
     if (err.response?.status === 401 && !String(err.config?.url ?? '').includes('/auth/')) {
-      try { localStorage.removeItem('auth_token'); } catch { /* ignore */ }
       if (window.location.pathname !== '/login') {
         window.location.assign(`/login?from=${encodeURIComponent(window.location.pathname)}`);
       }
@@ -77,9 +91,6 @@ export class ApiError extends Error {
 function toApiError(err: unknown): ApiError {
   if (err instanceof AxiosError) {
     const data = err.response?.data as { error?: string; details?: unknown } | undefined;
-    if (err.response?.status === 401) {
-      try { localStorage.removeItem('auth_token'); } catch { /* ignore */ }
-    }
     const fieldErrors = data?.details && typeof data.details === 'object'
       ? Object.values((data.details as { fieldErrors?: Record<string, string[]> }).fieldErrors ?? {})
           .flat().join('; ')
@@ -173,27 +184,10 @@ export const api = {
   },
   /**
    * URL for direct browser navigation (downloads, PDF tabs, <img> tags).
-   * Browser navigation cannot send the Authorization header, so the JWT is
-   * appended as a query parameter — requireAuth accepts it for file GETs.
+   * The httpOnly session cookie travels with these requests, so the URL never
+   * exposes a credential.
    */
-  downloadUrl: (path: string) => {
-    try {
-      const token = localStorage.getItem('auth_token');
-      if (token) return `${API_URL}${path}${path.includes('?') ? '&' : '?'}token=${encodeURIComponent(token)}`;
-    } catch {
-      /* storage unavailable */
-    }
-    return `${API_URL}${path}`;
-  },
+  downloadUrl: (path: string) => `${API_URL}${path}`,
   /** Absolute URL for uploaded files proxied by the backend's /uploads route. */
-  uploadUrl: (path: string) => {
-    const base = `${API_URL.replace(/\/api\/?$/, '')}/uploads/${path}`;
-    try {
-      const token = localStorage.getItem('auth_token');
-      if (token) return `${base}${path.includes('?') ? '&' : '?'}token=${encodeURIComponent(token)}`;
-    } catch {
-      /* storage unavailable */
-    }
-    return base;
-  },
+  uploadUrl: (path: string) => `${API_URL.replace(/\/api\/?$/, '')}/uploads/${path}`,
 };

@@ -1,7 +1,8 @@
+import { useEffect, useRef, useState } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import { AlertTriangle, RefreshCw } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { cn } from '@/lib/utils';
+import { cn, formatMoney } from '@/lib/utils';
 import { buttonVariants } from '@/components/ui/button';
 
 /** Status → badge variant mapping shared by all document modules. */
@@ -125,6 +126,77 @@ export function PageHeader({ title, description, actions }: { title: string; des
   );
 }
 
+/** Tiny inline area chart used inside KPI cards. No chart library needed. */
+export function Sparkline({ values, className, tone = 'emerald' }: { values: number[]; className?: string; tone?: 'emerald' | 'blue' | 'violet' }) {
+  const usable = values.filter((value) => Number.isFinite(value));
+  if (usable.length < 2) return null;
+  const width = 96;
+  const height = 28;
+  const max = Math.max(...usable);
+  const min = Math.min(...usable);
+  const span = max - min || 1;
+  const points = usable.map((value, index) => {
+    const x = (index / (usable.length - 1)) * width;
+    const y = height - ((value - min) / span) * (height - 4) - 2;
+    return `${x.toFixed(2)},${y.toFixed(2)}`;
+  });
+  const stroke = tone === 'blue' ? '#3b82f6' : tone === 'violet' ? '#8b5cf6' : '#10b981';
+  const fill = tone === 'blue' ? '#3b82f6' : tone === 'violet' ? '#8b5cf6' : '#10b981';
+  return (
+    <svg
+      viewBox={`0 0 ${width} ${height}`}
+      className={cn('h-7 w-24 overflow-visible', className)}
+      role="img"
+      aria-label="Trend"
+      preserveAspectRatio="none"
+    >
+      <polygon points={`0,${height} ${points.join(' ')} ${width},${height}`} fill={fill} opacity="0.1" />
+      <polyline points={points.join(' ')} fill="none" stroke={stroke} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+    </svg>
+  );
+}
+
+/**
+ * Counts a number up on mount. Respects prefers-reduced-motion and renders the
+ * final value immediately for screen readers.
+ */
+export function AnimatedMoney({ value, className }: { value: number; className?: string }) {
+  const [display, setDisplay] = useState(() => {
+    try {
+      return window.matchMedia('(prefers-reduced-motion: reduce)').matches ? value : 0;
+    } catch {
+      return value;
+    }
+  });
+  const frame = useRef<number | null>(null);
+
+  useEffect(() => {
+    let reduced = false;
+    try {
+      reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    } catch { /* media query unavailable */ }
+    if (reduced) {
+      setDisplay(value);
+      return;
+    }
+    const start = performance.now();
+    const duration = 650;
+    const from = 0;
+    const tick = (now: number) => {
+      const progress = Math.min((now - start) / duration, 1);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      setDisplay(from + (value - from) * eased);
+      if (progress < 1) frame.current = requestAnimationFrame(tick);
+    };
+    frame.current = requestAnimationFrame(tick);
+    return () => {
+      if (frame.current !== null) cancelAnimationFrame(frame.current);
+    };
+  }, [value]);
+
+  return <span className={className}>{formatMoney(display)}</span>;
+}
+
 export function StatCard({
   icon: Icon,
   label,
@@ -132,6 +204,7 @@ export function StatCard({
   sub,
   tone = 'blue',
   to,
+  trend,
 }: {
   icon: LucideIcon;
   label: string;
@@ -140,6 +213,8 @@ export function StatCard({
   tone?: 'blue' | 'emerald' | 'amber' | 'red' | 'violet' | 'slate';
   /** Optional destination — renders the card as a link to a filtered list. */
   to?: string;
+  /** Optional monthly series rendered as a mini trend line. */
+  trend?: number[];
 }) {
   const tones: Record<string, { tile: string; glow: string }> = {
     blue: { tile: 'from-blue-500 to-indigo-600 shadow-blue-500/30', glow: 'bg-blue-500' },
@@ -158,6 +233,13 @@ export function StatCard({
           <p className="truncate text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">{label}</p>
           <p className="mt-1.5 truncate font-display text-2xl font-bold tracking-tight text-slate-900 dark:text-white">{value}</p>
           {sub && <p className="mt-0.5 truncate text-[11px] font-medium text-slate-400 dark:text-slate-500">{sub}</p>}
+          {trend && trend.length > 1 && (
+            <Sparkline
+              values={trend}
+              className="mt-2"
+              tone={tone === 'emerald' ? 'emerald' : tone === 'violet' ? 'violet' : 'blue'}
+            />
+          )}
         </div>
         <div className={cn('flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br text-white shadow-lg', t.tile)}>
           <Icon size={20} />

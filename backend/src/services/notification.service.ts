@@ -1,6 +1,7 @@
 import type { Request } from 'express';
 import { DocType, NotificationType } from '@prisma/client';
 import { prisma } from '../config/prisma';
+import { expireQuotations } from './quotation.service';
 
 export interface NotifyInput {
   title: string;
@@ -37,14 +38,17 @@ export async function notify(input: NotifyInput) {
 
 /** Quotation-expiry reminder scan used by the notifications screen. */
 export async function refreshQuotationExpiry(businessId: string) {
+  // First flip anything already past its validity date, then warn about the
+  // quotations that will expire within the next seven days.
+  await expireQuotations(businessId);
   const soon = new Date();
   soon.setDate(soon.getDate() + 7);
   const expiring = await prisma.quotation.findMany({
     where: {
       businessId,
       deletedAt: null,
-      status: { in: ['DRAFT', 'SENT'] },
-      validUntil: { not: null, lte: soon },
+      status: 'SENT',
+      validUntil: { not: null, gt: new Date(), lte: soon },
     },
     select: { id: true, number: true, validUntil: true },
     take: 50,

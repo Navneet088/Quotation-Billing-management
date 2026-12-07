@@ -39,8 +39,8 @@ export default function RegisterPage() {
     }
     setPending(true);
     try {
+      // Registration also signs the owner in via an httpOnly session cookie.
       const res = await api.post<RegisterResponse>('/auth/register', form);
-      if (res.token) localStorage.setItem('auth_token', res.token);
       setDone(res);
     } catch (err) {
       setError((err as ApiError).message ?? 'Registration failed');

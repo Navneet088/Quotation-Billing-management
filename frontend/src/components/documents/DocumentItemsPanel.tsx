@@ -8,7 +8,9 @@ import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-
 import { restrictToVerticalAxis } from '@dnd-kit/modifiers';
 import { Plus, GripVertical, Trash2, Package, AlertTriangle, Copy } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Input, Select } from '@/components/ui/input';import { num, type ProductLite } from '@/types/documents';
+import Combobox from '@/components/ui/combobox';
+import { Input } from '@/components/ui/input';
+import { num, type ProductLite } from '@/types/documents';
 
 export interface DocumentItemFormValues {
   productId?: string | null;
@@ -113,17 +115,21 @@ export default function DocumentItemsPanel<TFieldValues extends FieldValues>({ c
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-4 py-2.5 dark:border-slate-700">
         <span className="text-sm font-semibold">Items</span>
         <div className="flex items-center gap-2">
-          <Select
+          <Combobox
             value=""
-            onChange={(e) => { if (e.target.value) addFromCatalogue(e.target.value); }}
+            onChange={(productId) => { if (productId) addFromCatalogue(productId); }}
+            options={products.map((p) => ({
+              value: p.id,
+              label: p.name,
+              hint: `₹${num(p.sellingPrice).toFixed(2)}`,
+              keywords: `${p.hsnSac ?? ''} ${p.description ?? ''}`,
+            }))}
+            placeholder="Add from catalogue…"
+            searchPlaceholder="Search catalogue…"
+            emptyText="No product matches."
+            ariaLabel="Add product from catalogue"
             className="w-56"
-            aria-label="Add product from catalogue"
-          >
-            <option value="">Add from catalogue…</option>
-            {products.map((p) => (
-              <option key={p.id} value={p.id}>{p.name} · ₹{num(p.sellingPrice).toFixed(2)}</option>
-            ))}
-          </Select>
+          />
           <Button
             size="sm" variant="outline"
             onClick={() => append({ productId: null, name: '', description: '', hsnSac: '', unit: 'NOS', quantity: 1, rate: 0, discountPct: 0, discountAmt: 0, gstRate: defaultGstRate, isOptional: false, includeInTotal: false })}

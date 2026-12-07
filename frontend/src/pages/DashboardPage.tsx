@@ -9,7 +9,7 @@ import {
 import { api } from '@/services/api';
 import { formatMoney, formatDate, formatDateTime, cn } from '@/lib/utils';
 import { Skeleton } from '@/components/ui/card';
-import { StatCard, ErrorState, StatusBadge } from '@/components/ui/common';
+import { StatCard, ErrorState, StatusBadge, AnimatedMoney } from '@/components/ui/common';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { num } from '@/types/documents';
@@ -32,12 +32,16 @@ interface DashboardData {
   cards: {
     totalQuotations: number;
     totalQuotationValue: string | number;
+    totalQuotationValueAll?: string | number;
     quotationStatusCounts: Record<'DRAFT' | 'SENT' | 'ACCEPTED' | 'REJECTED' | 'EXPIRED', number>;
     totalCustomers: number;
     totalProducts: number;
     activeQuotations: number;
     acceptedQuotations: number;
     conversionRate: number;
+  };
+  charts?: {
+    quotationMonthly?: { month: string; total: string | number }[];
   };
   recentQuotations: RecentQuotation[];
   recentActivities: { id: string; action: string; entity: string; summary: string | null; createdAt: string }[];
@@ -156,6 +160,7 @@ export default function DashboardPage() {
 
   const c = data?.cards;
   const sc = c?.quotationStatusCounts;
+  const valueTrend = (data?.charts?.quotationMonthly ?? []).map((point) => num(point.total));
   const hour = new Date().getHours();
   const greeting = hour < 12 ? t('goodMorning') : hour < 17 ? t('goodAfternoon') : t('goodEvening');
   const today = new Date().toLocaleDateString(lang === 'HI' ? 'hi-IN' : 'en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
@@ -204,12 +209,13 @@ export default function DashboardPage() {
         <div className="relative mt-6 grid gap-3 sm:grid-cols-3">
           {[
             { label: t('totalQuotations'), value: c.totalQuotations },
-            { label: t('totalValue'), value: formatMoney(num(c.totalQuotationValue)) },
+            { label: t('totalValue'), value: <AnimatedMoney value={num(c.totalQuotationValue)} />, sub: t('excludesDrafts') },
             { label: t('conversionRate'), value: `${c.conversionRate}%` },
           ].map((s) => (
             <div key={s.label} className="rounded-2xl border border-white/10 bg-white/[0.06] px-4 py-3 backdrop-blur">
               <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">{s.label}</p>
               <p className="mt-1 font-display text-xl font-bold text-white">{s.value}</p>
+              {'sub' in s && s.sub && <p className="mt-0.5 text-[10px] font-medium text-slate-400">{s.sub}</p>}
             </div>
           ))}
         </div>
@@ -262,13 +268,13 @@ export default function DashboardPage() {
       {/* KPI cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard icon={FileText} label={t('totalQuotations')} value={c.totalQuotations} tone="blue" to="/quotations" />
-        <StatCard icon={IndianRupee} label={t('totalValue')} value={formatMoney(num(c.totalQuotationValue))} tone="emerald" to="/quotations" />
+        <StatCard icon={IndianRupee} label={t('totalValue')} value={formatMoney(num(c.totalQuotationValue))} sub={t('excludesDrafts')} tone="emerald" to="/quotations" trend={valueTrend} />
         <StatCard icon={FileEdit} label={t('draft')} value={sc.DRAFT} tone="slate" to="/quotations?status=DRAFT" />
         <StatCard icon={Send} label={t('sent')} value={sc.SENT} tone="blue" to="/quotations?status=SENT" />
         <StatCard icon={CheckCircle2} label={t('accepted')} value={sc.ACCEPTED} tone="emerald" to="/quotations?status=ACCEPTED" />
         <StatCard icon={XCircle} label={t('rejected')} value={sc.REJECTED} tone="red" to="/quotations?status=REJECTED" />
         <StatCard icon={AlertTriangle} label={t('expired')} value={sc.EXPIRED} tone="amber" to="/quotations?status=EXPIRED" />
-        <StatCard icon={TrendingUp} label="Conversion Rate" value={`${c.conversionRate}%`} sub={`${c.acceptedQuotations} ${t('accepted')}`} tone="violet" to="/quotations?status=ACCEPTED" />
+        <StatCard icon={TrendingUp} label={t('conversionRate')} value={`${c.conversionRate}%`} sub={`${c.acceptedQuotations} ${t('accepted')}`} tone="violet" to="/quotations?status=ACCEPTED" />
       </div>
 
       {/* Payment reminders automation — always visible so the feature is discoverable */}

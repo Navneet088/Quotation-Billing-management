@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Save, Loader2 } from 'lucide-react';
+import { Download, Save, Loader2, ShieldAlert } from 'lucide-react';
 import { api, ApiError } from '@/services/api';
 import { useUi } from '@/store/ui';
 import { Button } from '@/components/ui/button';
@@ -8,6 +9,7 @@ import { Input, Select, Textarea, Label } from '@/components/ui/input';
 import { PageHeader } from '@/components/ui/common';
 import { toast } from '@/store/toasts';
 import { useT } from '@/lib/i18n';
+import { TIMEZONE_OPTIONS, useTimezone } from '@/lib/timezone';
 
 interface AppSettings {
   id: string;
@@ -459,6 +461,10 @@ export default function SettingsPage() {
 
       <OwnerAccountCard currentEmail={ownerEmail} />
 
+      <DataPrivacyCard />
+
+      <RegionalCard />
+
       <LanguageCard />
 
       <div className="flex items-center justify-between card-surface px-4 py-3">
@@ -468,6 +474,125 @@ export default function SettingsPage() {
         </Button>
       </div>
     </div>
+  );
+}
+
+/**
+ * Data portability + account closure. Export is a plain JSON download; closure
+ * requires the password and an explicit DELETE confirmation, then revokes the
+ * session immediately.
+ */
+function DataPrivacyCard() {
+  const { t } = useT();
+  const navigate = useNavigate();
+  const qc = useQueryClient();
+  const [password, setPassword] = useState('');
+  const [confirmation, setConfirmation] = useState('');
+  const [exporting, setExporting] = useState(false);
+
+  const exportData = async () => {
+    setExporting(true);
+    try {
+      const data = await api.get<Record<string, unknown>>('/auth/export');
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `quotebill-export-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      toast.success('Export ready', 'Your workspace data was downloaded as JSON.');
+    } catch (e) {
+      toast.error('Could not export data', (e as ApiError).message);
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const closeAccount = useMutation({
+    mutationFn: () => api.post('/auth/deactivate', { password, confirmation }),
+    onSuccess: () => {
+      qc.clear();
+      toast.success('Account closed', 'You have been signed out. Documents are retained for statutory records.');
+      navigate('/login', { replace: true });
+    },
+    onError: (e) => toast.error('Could not close account', (e as ApiError).message),
+  });
+
+  return (
+    <section className="card-surface p-4">
+      <h2 className="mb-1 flex items-center gap-2 text-sm font-semibold text-slate-700 dark:text-slate-200">
+        <ShieldAlert size={15} className="text-amber-500" /> {t('dataPrivacy')}
+      </h2>
+      <p className="mb-3 text-xs text-slate-400">
+        Download a complete machine-readable copy of your profile, clients, catalogue and quotations.
+        Closing the account disables the login immediately; issued documents are retained for the statutory retention period.
+      </p>
+      <Button variant="outline" onClick={exportData} disabled={exporting}>
+        {exporting ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
+        {exporting ? 'Preparing export…' : t('exportData')}
+      </Button>
+
+      <div className="mt-5 rounded-xl border border-red-200 bg-red-50/60 p-3 dark:border-red-900/50 dark:bg-red-900/15">
+        <p className="text-xs font-semibold text-red-700 dark:text-red-300">Close account</p>
+        <p className="mt-1 text-[11px] leading-relaxed text-red-600/80 dark:text-red-300/70">
+          This cannot be undone. Type DELETE and confirm your password. Export your data first.
+        </p>
+        <div className="mt-2 grid gap-2 sm:grid-cols-2">
+          <Input
+            type="password"
+            placeholder="Current password"
+            autoComplete="current-password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+          />
+          <Input
+            placeholder="Type DELETE"
+            value={confirmation}
+            onChange={(e) => setConfirmation(e.target.value.toUpperCase())}
+          />
+        </div>
+        <Button
+          className="mt-2 bg-red-600 hover:bg-red-700"
+          disabled={!password || confirmation !== 'DELETE' || closeAccount.isPending}
+          onClick={() => closeAccount.mutate()}
+        >
+          {closeAccount.isPending ? <Loader2 size={14} className="animate-spin" /> : <ShieldAlert size={14} />}
+          {closeAccount.isPending ? 'Closing…' : 'Close my account'}
+        </Button>
+      </div>
+    </section>
+  );
+}
+
+/** Dates across the app are rendered in this zone (stored on this device). */
+function RegionalCard() {
+  const { t } = useT();
+  const { timezone, setTimezone } = useTimezone();
+  const browserZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  return (
+    <section className="card-surface p-4">
+      <h2 className="mb-1 text-sm font-semibold text-slate-700 dark:text-slate-200">{t('regional')}</h2>
+      <p className="mb-3 text-xs text-slate-400">
+        Documents store UTC timestamps; dates are displayed in this zone. Browser default: {browserZone}.
+      </p>
+      <div className="max-w-md">
+        <Label>{t('timeZone')}</Label>
+        <Select
+          value={timezone}
+          onChange={(e) => {
+            setTimezone(e.target.value);
+            toast.success('Time zone saved', 'Reloading to apply it everywhere…');
+            window.setTimeout(() => window.location.reload(), 400);
+          }}
+        >
+          {!TIMEZONE_OPTIONS.some((z) => z.value === timezone) && <option value={timezone}>{timezone}</option>}
+          {TIMEZONE_OPTIONS.map((z) => <option key={z.value} value={z.value}>{z.label}</option>)}
+        </Select>
+      </div>
+    </section>
   );
 }
 

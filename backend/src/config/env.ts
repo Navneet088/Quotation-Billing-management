@@ -12,6 +12,15 @@ const schema = z.object({
   AUTH_ENABLED: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
   JWT_SECRET: z.string().min(16).default('dev-only-secret-change-me-please'),
   JWT_EXPIRES_IN: z.string().default('7d'),
+  // Session cookie hardening. SameSite=lax works when the SPA and API share a
+  // site (including different localhost ports). Set COOKIE_SAME_SITE=none and
+  // COOKIE_SECURE=true when the API lives on a different site.
+  COOKIE_SECURE: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
+  COOKIE_SAME_SITE: z.enum(['lax', 'strict', 'none']).default('lax'),
+  COOKIE_DOMAIN: z.string().optional(),
+  // Optional dedicated key for encrypting bank account numbers at rest. When
+  // absent, a key is derived from JWT_SECRET so no extra setup is required.
+  FIELD_ENCRYPTION_KEY: z.string().optional(),
   OWNER_EMAIL: z.string().optional(),
   OWNER_PASSWORD_HASH: z.string().optional(),
   UPLOAD_DIR: z.string().default('./uploads'),

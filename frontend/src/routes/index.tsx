@@ -3,6 +3,7 @@ import { createBrowserRouter, Navigate, useLocation } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import DashboardLayout from '@/layouts/DashboardLayout';
 import { api } from '@/services/api';
+import { isV1Path } from '@/lib/v1';
 
 /**
  * Pages are code-split: the initial bundle only carries the shell, and each
@@ -41,29 +42,35 @@ const lazyPage = (load: () => Promise<{ default: React.ComponentType }>) => {
   );
 };
 
-/** When the server has auth on, the whole app shell requires a stored token. */
+/** When the server has auth on, the app shell requires a valid session cookie. */
 function RequireAuth({ children }: { children: React.ReactNode }) {
   const location = useLocation();
-  const { data, isLoading } = useQuery({
+  const { data: status, isLoading: statusLoading } = useQuery({
     queryKey: ['auth', 'status'],
     queryFn: () => api.get<{ authEnabled: boolean }>('/auth/status'),
     staleTime: 60_000,
   });
-  const token = (() => { try { return localStorage.getItem('auth_token'); } catch { return null; } })();
   const me = useQuery({
     queryKey: ['auth', 'me'],
     queryFn: () => api.get<{ hasBusinessProfile: boolean }>('/auth/me'),
-    enabled: Boolean(token) && !isLoading,
+    enabled: !statusLoading,
     staleTime: 60_000,
     retry: false,
   });
-  if (isLoading) return <PageFallback />;
-  if (data?.authEnabled && !token) {
-    return <Navigate to="/login" state={{ from: location.pathname }} replace />;
+  if (statusLoading) return <PageFallback />;
+  if (status?.authEnabled) {
+    if (me.isLoading) return <PageFallback />;
+    if (me.isError) {
+      return <Navigate to="/login" state={{ from: location.pathname }} replace />;
+    }
   }
   // First login: force the business setup step before the dashboard.
-  if (token && me.data && me.data.hasBusinessProfile === false && location.pathname !== '/company') {
+  if (me.data && me.data.hasBusinessProfile === false && location.pathname !== '/company') {
     return <Navigate to="/company?onboarding=1" replace />;
+  }
+  // Optional strict V1 surface: out-of-scope modules redirect to the dashboard.
+  if (!isV1Path(location.pathname)) {
+    return <Navigate to="/" replace />;
   }
   return <>{children}</>;
 }

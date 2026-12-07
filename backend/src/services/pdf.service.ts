@@ -427,7 +427,7 @@ export async function renderDocumentPdf(doc: PdfDoc, company: DocCompany): Promi
     const panelH = 12 + rows.length * 15 + 10 + 30 + 8;
 
     pdf.font(F.italic).fontSize(8).fill(INK);
-    const words = rupeesInWords(Number(doc.grandTotal));
+    const words = rupeesInWords(Number(doc.grandTotal), doc.language === 'HI' ? 'HI' : 'EN');
     const wordsH = pdf.heightOfString(words, { width: CONTENT_W - panelW - 24 });
 
     // Totals may start a fresh page: no table header there, it has no rows.

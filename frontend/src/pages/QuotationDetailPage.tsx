@@ -274,6 +274,7 @@ export default function QuotationDetailPage() {
         deliveryTimeline: quotation.deliveryTimeline,
         warranty: quotation.warranty,
         additionalInstructions: quotation.additionalInstructions,
+        language: quotation.pdfLanguage,
       }} company={{ ...(company ?? {}), ...companySnap }} />
 
       <section className="card-surface mt-4 p-4">

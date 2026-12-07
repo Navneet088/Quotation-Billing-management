@@ -13,6 +13,26 @@ import { parseRangeDate } from './report.service';
 const EDITABLE_STATUSES: QuotationStatus[] = ['DRAFT', 'SENT', 'REJECTED'];
 const CONSUMED_STATUSES: QuotationStatus[] = ['ACCEPTED', 'EXPIRED', 'CONVERTED'];
 
+/**
+ * Marks issued quotations past their valid-until date as Expired.
+ *
+ * Runs on every list/detail/dashboard read, so the status is always correct
+ * even when no scheduler is deployed. Drafts are intentionally left alone:
+ * they were never sent to the customer.
+ */
+export async function expireQuotations(businessId = currentBusinessId()) {
+  const result = await prisma.quotation.updateMany({
+    where: {
+      businessId,
+      deletedAt: null,
+      status: 'SENT',
+      validUntil: { not: null, lt: new Date() },
+    },
+    data: { status: 'EXPIRED' },
+  });
+  return result.count;
+}
+
 export interface QuotationChargeInput {
   name: string;
   amount: number;
@@ -150,6 +170,7 @@ export async function list(
   q: ListQuery & { status?: string; customerId?: string; dateFrom?: string; dateTo?: string; minAmount?: string; maxAmount?: string },
   businessId = currentBusinessId(),
 ) {
+  await expireQuotations(businessId);
   const where: Prisma.QuotationWhereInput = { businessId, deletedAt: null };
   if (q.q) {
     where.OR = [
@@ -190,6 +211,7 @@ export async function list(
 }
 
 export async function getById(id: string, businessId = currentBusinessId()) {
+  await expireQuotations(businessId);
   const quotation = await prisma.quotation.findFirst({
     where: { id, businessId, deletedAt: null },
     include: {

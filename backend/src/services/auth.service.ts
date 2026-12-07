@@ -6,6 +6,7 @@ import { env } from '../config/env';
 import { HttpError, badRequest } from '../utils/http';
 import { verifyOwnerCredentials } from './owner.service';
 import { notify } from './notification.service';
+import { decryptField, maskAccountNumber } from './crypto.service';
 import { DEFAULT_BUSINESS_ID, DEFAULT_USER_ID } from '../config/tenant';
 
 export { DEFAULT_BUSINESS_ID, DEFAULT_USER_ID };
@@ -188,7 +189,13 @@ export async function getMe(userId: string) {
       mobileVerified: Boolean(user.mobileVerifiedAt),
       status: user.status,
     },
-    business: user.business,
+    // Never return the encrypted bank value; the masked form is enough here.
+    business: user.business
+      ? {
+          ...user.business,
+          accountNumber: maskAccountNumber(decryptField(user.business.accountNumber)),
+        }
+      : null,
     hasBusinessProfile: Boolean(user.business?.name?.trim()),
   };
 }
@@ -260,6 +267,64 @@ export async function resetPassword(token: string, password: string) {
 export async function logout(userId: string) {
   await prisma.user.update({ where: { id: userId }, data: { tokenVersion: { increment: 1 } } });
   return { loggedOut: true };
+}
+
+/**
+ * Owner data export (GDPR/DPDP-style portability). Returns the complete V1
+ * workspace — profile, clients, catalogue, quotations with items and revisions,
+ * and PDF templates — as one JSON document.
+ */
+export async function exportAccount(userId: string) {
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { id: true, fullName: true, email: true, mobile: true, language: true, createdAt: true },
+  });
+  if (!user) throw new HttpError(401, 'Account not found');
+  const business = await prisma.business.findUnique({
+    where: { userId },
+    include: {
+      customers: { where: { deletedAt: null } },
+      products: { where: { deletedAt: null } },
+      quotations: {
+        where: { deletedAt: null },
+        include: { items: true, charges: true, revisions: true },
+        orderBy: { createdAt: 'asc' },
+      },
+      templates: true,
+      categories: true,
+    },
+  });
+  return {
+    exportedAt: new Date().toISOString(),
+    format: 'quotebill-export-v1',
+    user,
+    business: business
+      ? { ...business, accountNumber: decryptField(business.accountNumber) }
+      : null,
+  };
+}
+
+/**
+ * Closes the owner account. Login is disabled immediately and the session is
+ * revoked. Business documents are retained (with no active login) for the
+ * statutory retention period, matching the policy in the owner guide.
+ */
+export async function deactivateAccount(userId: string, password: string, confirmation: string) {
+  if (confirmation !== 'DELETE') throw badRequest('Type DELETE to confirm account closure');
+  const user = await prisma.user.findUnique({ where: { id: userId } });
+  if (!user) throw new HttpError(401, 'Account not found');
+  const ok = await bcrypt.compare(password, user.passwordHash);
+  if (!ok) throw new HttpError(401, 'Password is incorrect');
+  await prisma.user.update({
+    where: { id: user.id },
+    data: {
+      status: 'DISABLED',
+      tokenVersion: { increment: 1 },
+      fullName: 'Closed account',
+      mobile: null,
+    },
+  });
+  return { closed: true };
 }
 
 export async function updateAccount(

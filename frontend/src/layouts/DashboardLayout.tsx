@@ -12,6 +12,7 @@ import { useUi } from '@/store/ui';
 import { cn } from '@/lib/utils';
 import { features, type FeatureKey } from '@/config/features';
 import { useT, type TranslationKey } from '@/lib/i18n';
+import { isV1Path } from '@/lib/v1';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { api } from '@/services/api';
 import { useOnline } from '@/hooks/useOnline';
@@ -87,7 +88,7 @@ const quickCreate: NavItem[] = [
   { to: '/receipts/new', labelKey: 'newReceipt', icon: WalletCards, accent: 'from-lime-400 to-emerald-600', feature: 'paymentReceipts' },
 ];
 
-const visible = (items: NavItem[]) => items.filter((i) => !i.feature || features[i.feature]);
+const visible = (items: NavItem[]) => items.filter((i) => isV1Path(i.to));
 
 function SidebarContent({ onNavigate, collapsed = false }: { onNavigate?: () => void; collapsed?: boolean }) {
   const { t } = useT();
@@ -288,11 +289,10 @@ function Topbar() {
 
   const logout = () => {
     const finish = () => {
-      try { localStorage.removeItem('auth_token'); } catch { /* ignore */ }
       qc.clear();
       navigate('/login', { replace: true });
     };
-    // Revoke the session server-side (bumps tokenVersion), then clear locally.
+    // Revoke the session server-side (bumps tokenVersion) and clear cookies.
     api.post('/auth/logout').then(finish, finish);
   };
 

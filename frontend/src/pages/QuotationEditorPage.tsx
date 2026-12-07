@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { Save, ArrowLeft, Plus, Trash2, UserPlus } from 'lucide-react';
 import { api, ApiError } from '@/services/api';
 import { Button } from '@/components/ui/button';
+import Combobox from '@/components/ui/combobox';
 import { Input, Select, Textarea, Label, FieldError } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogFooter } from '@/components/ui/dialog';
 import { PageHeader } from '@/components/ui/common';
@@ -207,6 +208,15 @@ export default function QuotationEditorPage() {
   // Live totals — watched values feed the same decimal-safe engine the backend uses.
   const watched = useWatch({ control: form.control });
   const customerId = watched.customerId;
+  const customerOptions = useMemo(
+    () => (customers?.items ?? []).map((c) => ({
+      value: c.id,
+      label: c.name,
+      hint: c.stateCode ? `(${c.stateCode})` : undefined,
+      keywords: `${c.mobile ?? ''} ${c.email ?? ''} ${c.gstin ?? ''}`,
+    })),
+    [customers],
+  );
   const items = watched.items ?? [];
   const charges = watched.charges ?? [];
 
@@ -315,6 +325,7 @@ export default function QuotationEditorPage() {
     deliveryTimeline: watched.deliveryTimeline ?? '',
     warranty: watched.warranty ?? '',
     additionalInstructions: watched.additionalInstructions ?? '',
+    language: watched.pdfLanguage ?? 'EN',
   };
 
   const submit = form.handleSubmit(
@@ -343,15 +354,15 @@ export default function QuotationEditorPage() {
               <div className="sm:col-span-1">
                 <Label>Customer *</Label>
                 <div className="flex gap-1.5">
-                  <Select
+                  <Combobox
                     value={watched.customerId ?? ''}
-                    onChange={(e) => form.setValue('customerId', e.target.value, { shouldDirty: true, shouldValidate: true })}
-                  >
-                    <option value="">— Select customer —</option>
-                    {customers?.items.map((c) => (
-                      <option key={c.id} value={c.id}>{c.name}{c.stateCode ? ` (${c.stateCode})` : ''}</option>
-                    ))}
-                  </Select>
+                    onChange={(next) => form.setValue('customerId', next, { shouldDirty: true, shouldValidate: true })}
+                    options={customerOptions}
+                    placeholder="Select customer…"
+                    searchPlaceholder="Search by name, mobile or GSTIN…"
+                    emptyText="No client matches. Add a new customer below."
+                    ariaLabel="Customer"
+                  />
                   <Button type="button" size="icon" variant="outline" aria-label="Add new customer" title="Add new customer" onClick={() => setClientOpen(true)}>
                     <UserPlus size={15} />
                   </Button>
